@@ -15,11 +15,12 @@ import rspsi.Editor;
 import rspsi.History;
 import rspsi.IfTypeBean;
 import rspsi.Region;
+import rspsi.SceneLayout;
 import rspsi.Selected;
 
 /**
  * The bar along the bottom of the window: what is selected, where the mouse is in the open
- * interface's coordinates, and what Undo would undo.
+ * interface's coordinates and what it is over, and what Undo would undo.
  */
 public class StatusBar extends JPanel {
 
@@ -50,7 +51,10 @@ public class StatusBar extends JPanel {
         selection.setText((document == null) ? "No interface open. File > Load > From Cache, or File > New." : describe(document));
 
         Point point = (document == null) ? null : mouseInInterface(document.region);
-        mouse.setText((point == null) ? "" : "mouse " + point.x + ", " + point.y);
+        SceneLayout.Placed hovered = workspace.getHovered();
+        mouse.setText(((point == null) ? "" : "mouse " + point.x + ", " + point.y)
+            + ((hovered == null) ? "" : "  over " + IfTypeBean.typeName(hovered.selected().component().type)
+                + " " + hovered.selected().component().id));
 
         String undo = History.undoName();
         history.setText((undo == null) ? "" : "Undo: " + undo);
@@ -78,11 +82,12 @@ public class StatusBar extends JPanel {
      * is not over the game. The client draws each region at a fixed place on its screen.
      */
     private Point mouseInInterface(Region region) {
-        int x = workspace.mouseX;
-        int y = workspace.mouseY;
-        if (!workspace.mouseOver || (x < 0) || (y < 0)) {
+        Point scene = workspace.scenePoint;
+        if (scene == null) {
             return null;
         }
+        int x = scene.x;
+        int y = scene.y;
         Point origin = switch (region) {
             case VIEWPORT -> new Point(4, 4);
             case SIDEBAR -> new Point(553, 205);

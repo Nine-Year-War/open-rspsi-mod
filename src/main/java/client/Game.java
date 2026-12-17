@@ -2162,8 +2162,8 @@ public class Game extends GameShell {
             int childX = parent.childX[i] + x;
             int childZ = (parent.childY[i] + y) - scrollPosition;
             IfType child = IfType.instances[parent.childID[i]];
-            if (child == null) {
-                continue; // a child ID with no interface: nothing to show
+            if ((child == null) || !isInterfaceShown(child)) {
+                continue; // no interface, or hidden by a tool: nothing to show
             }
 
             childX += child.x;
@@ -4256,6 +4256,14 @@ public class Game extends GameShell {
      */
     protected boolean handleClientCommand(String command) {
         return false;
+    }
+
+    /**
+     * Whether a child interface is drawn and can be hovered. Tools override this to hide
+     * components while working; the game shows everything.
+     */
+    protected boolean isInterfaceShown(IfType iface) {
+        return true;
     }
 
     /**
@@ -8706,8 +8714,8 @@ public class Game extends GameShell {
             int y = (parent.childY[i] + py) - scrollY;
 
             IfType child = IfType.instances[parent.childID[i]];
-            if (child == null) {
-                continue; // a child ID with no interface: nothing to show
+            if ((child == null) || !isInterfaceShown(child)) {
+                continue; // no interface, or hidden by a tool: nothing to show
             }
 
             x += child.x;

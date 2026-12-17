@@ -440,9 +440,31 @@ public abstract class GameShell extends Canvas implements Runnable, MouseListene
         return ScreenFit.of(screenWidth, screenHeight, getWidth(), getHeight());
     }
 
+    /**
+     * Whether the mouse and keyboard go to the game. Tools that use the game screen for their own
+     * purposes turn this off: the game then sees no clicks or keys, and the mouse as off the
+     * screen, so nothing reacts to hovering.
+     */
+    public volatile boolean gameInput = true;
+
+    /**
+     * Where a point on this canvas is on the game screen (which may be scaled to fit the canvas),
+     * or null if it is on the bars around the game.
+     */
+    public java.awt.Point toGamePoint(int canvasX, int canvasY) {
+        ScreenFit fit = screenFit();
+        if (!fit.contains(canvasX, canvasY)) {
+            return null;
+        }
+        return new java.awt.Point(fit.toSourceX(canvasX), fit.toSourceY(canvasY));
+    }
+
     @Override
     public void mousePressed(MouseEvent e) {
         idleCycles = 0;
+        if (!gameInput) {
+            return;
+        }
 
         ScreenFit fit = screenFit();
         if (!fit.contains(e.getX(), e.getY())) {
@@ -486,11 +508,16 @@ public abstract class GameShell extends Canvas implements Runnable, MouseListene
 
     @Override
     public void mouseDragged(MouseEvent e) {
+        idleCycles = 0;
+        if (!gameInput) {
+            mouseX = -1;
+            mouseY = -1;
+            return;
+        }
         // Not clamped: a drag past the edge of the game keeps reporting where the mouse is.
         ScreenFit fit = screenFit();
         int x = fit.toSourceX(e.getX());
         int y = fit.toSourceY(e.getY());
-        idleCycles = 0;
         mouseX = x;
         mouseY = y;
     }
@@ -500,7 +527,7 @@ public abstract class GameShell extends Canvas implements Runnable, MouseListene
         idleCycles = 0;
 
         ScreenFit fit = screenFit();
-        if (!fit.contains(e.getX(), e.getY())) {
+        if (!gameInput || !fit.contains(e.getX(), e.getY())) {
             // Over the bars counts as off the game, the same as leaving the window.
             mouseX = -1;
             mouseY = -1;
@@ -514,6 +541,9 @@ public abstract class GameShell extends Canvas implements Runnable, MouseListene
     @Override
     public void keyPressed(KeyEvent e) {
         idleCycles = 0;
+        if (!gameInput) {
+            return;
+        }
         int code = e.getKeyCode();
         int value = switch (code) {
             case KeyEvent.VK_HOME -> 1000;
@@ -541,6 +571,9 @@ public abstract class GameShell extends Canvas implements Runnable, MouseListene
     @Override
     public void keyReleased(KeyEvent e) {
         idleCycles = 0;
+        if (!gameInput) {
+            return;
+        }
 
         int action = toActionKey(e.getKeyCode(), e.getKeyChar());
 

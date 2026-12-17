@@ -63,6 +63,7 @@ public class EditorMenuBar extends JMenuBar {
     private final JMenuItem undoItem = new JMenuItem("Undo");
     private final JMenuItem redoItem = new JMenuItem("Redo");
     private final JRadioButtonMenuItem[] zoomItems = new JRadioButtonMenuItem[3];
+    private final JCheckBoxMenuItem previewItem = new JCheckBoxMenuItem("Preview");
 
     public EditorMenuBar(Workspace workspace) {
         this.workspace = workspace;
@@ -84,7 +85,7 @@ public class EditorMenuBar extends JMenuBar {
         sync();
     }
 
-    /** Matches Undo/Redo (and their names) and the zoom to the editor. */
+    /** Matches Undo/Redo (and their names), the zoom and Preview to the editor. */
     public void sync() {
         String undoName = History.undoName();
         String redoName = History.redoName();
@@ -93,6 +94,7 @@ public class EditorMenuBar extends JMenuBar {
         undoItem.setEnabled(undoName != null);
         redoItem.setEnabled(redoName != null);
         zoomItems[workspace.getZoom() - 1].setSelected(true);
+        previewItem.setSelected(workspace.isPreview());
     }
 
     private JMenu fileMenu() {
@@ -152,11 +154,20 @@ public class EditorMenuBar extends JMenuBar {
         item(layer, "Duplicate", editActions::duplicate);
         item(layer, "Remove", editActions::remove);
         edit.add(layer);
+        edit.addSeparator();
+
+        JMenuItem find = item(edit, "Find Layer", () -> workspace.layerTree.focusSearch());
+        find.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F, MENU_MASK));
+        item(edit, "Deselect (Esc)", workspace::deselect);
         return edit;
     }
 
     private JMenu viewMenu() {
         JMenu view = new JMenu("View");
+        previewItem.addActionListener(e -> workspace.setPreview(previewItem.isSelected()));
+        previewItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_P, MENU_MASK));
+        view.add(previewItem);
+        view.addSeparator();
         referenceItem.addActionListener(e -> viewActions.toggleReference(referenceItem.isSelected()));
         view.add(referenceItem);
         checkBox(view, "Outline", Editor.outline, viewActions::setOutline);

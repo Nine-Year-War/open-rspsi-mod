@@ -1,6 +1,8 @@
 package rspsi;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import client.IfType;
 
@@ -27,6 +29,23 @@ public final class Document {
 
     /** Whether it has been edited since it was opened or last saved. */
     public boolean dirty;
+
+    /**
+     * Components hidden in the Scene while editing (the Hierarchy's eye icons), by ID: not drawn
+     * and not clickable. A view setting only: not saved, and not part of undo.
+     */
+    public volatile Set<Integer> hidden = Set.of();
+
+    /** Shows or hides a component in the Scene. */
+    public void setHidden(int id, boolean hide) {
+        Set<Integer> changed = new HashSet<>(hidden);
+        if (hide) {
+            changed.add(id);
+        } else {
+            changed.remove(id);
+        }
+        hidden = Set.copyOf(changed);
+    }
 
     public Document(IfType root, Region region) {
         this.root = root;

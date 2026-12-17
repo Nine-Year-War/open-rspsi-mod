@@ -29,16 +29,30 @@ and runs on JDK 27; if it isn't installed, Gradle downloads it automatically.
 
 # The window
 
-* **Toolbar**: Refresh, Undo/Redo, the active interface's Region, and Zoom (1x-3x).
+* **Toolbar**: Refresh, Undo/Redo, the active interface's Region, Zoom (1x-3x) and Preview.
 * **Hierarchy** (left): every open interface and its layers. Selecting layers selects them for
   editing; selecting in another interface switches to it.
+  * The **eye** beside a layer hides or shows it in the Scene (editor-only: not saved).
+  * **Drag** layers to reorder them, or onto a container to move them into it (they keep their
+    place on screen).
+  * The **search box** (Cmd/Ctrl+F) finds layers by ID, type, text or image name; Enter finds
+    the next one.
 * **Scene** (middle): the game screen showing the active interface, with a tab per open
   interface above it (close with the x or Cmd/Ctrl+W; "*" marks unsaved changes).
+  * **Hover** outlines the component under the mouse in blue (named in the status bar).
+  * **Click** selects the topmost component; on empty space, the interface itself.
+    **Shift- or Cmd/Ctrl-click** adds or removes; **Alt-click** cycles through everything
+    stacked under the mouse; **drag** draws a box that selects what is wholly inside it.
+  * **Escape** deselects. The selection's container is outlined dimly.
+  * **Preview** (toolbar, or Cmd/Ctrl+P) hands the mouse and keyboard to the game, to try the
+    interface as a player would (hover effects, clicks, scrolling). In Edit mode (Preview off)
+    the game does not react to the mouse.
 * **Inspector** (right): **Properties**, grouped into General, Transform (including the layer's
   x/y), Appearance and Behaviour; and **Scripts**, the selected object's client scripts.
 * **Dock** (bottom): the **Console** (everything printed, including errors). The Library and
   Project come in later phases.
-* **Status bar**: what is selected, the mouse position in the interface, and what Undo would undo.
+* **Status bar**: what is selected, the mouse position in the interface and what it is over, and
+  what Undo would undo.
 
 Every change can be undone (Cmd/Ctrl+Z) and redone (Shift+Cmd/Ctrl+Z or Ctrl+Y). The window's size
 and panel sizes are remembered.
@@ -107,7 +121,13 @@ Duplicate - Duplicates the selected object(s) to a specified id
 
 Remove - Removes an object from its container
 
+Find Layer - Moves to the Hierarchy's search box (Cmd/Ctrl+F)
+
+Deselect - Selects the interface itself, so no layer is selected (Esc in the Scene)
+
 ### View Menu
+
+\[ \] Preview - Lets you use the interface as a player would; off, clicks select (Cmd/Ctrl+P)
 
 \[ \] Reference - Whether the referenced image is to be drawn
 

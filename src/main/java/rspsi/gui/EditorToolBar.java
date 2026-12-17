@@ -5,6 +5,7 @@ import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
+import javax.swing.JToggleButton;
 import javax.swing.JToolBar;
 
 import rspsi.Backups;
@@ -16,8 +17,8 @@ import rspsi.Region;
 import rspsi.Settings;
 
 /**
- * The toolbar under the menu bar: Refresh, Undo and Redo, the active interface's region, and the
- * Scene's zoom. (The Q/W/E/R tools join it in a later phase.)
+ * The toolbar under the menu bar: Refresh, Undo and Redo, the active interface's region, the
+ * Scene's zoom, and Preview. (The Q/W/E/R tools join it in a later phase.)
  */
 public class EditorToolBar extends JToolBar {
 
@@ -29,6 +30,7 @@ public class EditorToolBar extends JToolBar {
     private final JButton redo = new JButton("Redo");
     private final JComboBox<String> region = new JComboBox<>(Region.labels());
     private final JComboBox<String> zoom = new JComboBox<>(ZOOMS);
+    private final JToggleButton preview = new JToggleButton("\u25b6 Preview");
     /** True while the controls are being matched to the editor, when their changes are not the user's. */
     private boolean syncing;
 
@@ -70,11 +72,20 @@ public class EditorToolBar extends JToolBar {
             }
         });
         add(zoom);
+        addSeparator();
+
+        preview.setToolTipText("Preview: click and type in the interface as a player would; off to select and edit (\u2318P / Ctrl+P)");
+        preview.addActionListener(e -> {
+            if (!syncing) {
+                workspace.setPreview(preview.isSelected());
+            }
+        });
+        add(preview);
 
         sync();
     }
 
-    /** Matches the buttons and lists to the editor: what can be undone, the active region and zoom. */
+    /** Matches the buttons and lists to the editor: what can be undone, the active region, zoom and mode. */
     public void sync() {
         syncing = true;
         try {
@@ -91,6 +102,7 @@ public class EditorToolBar extends JToolBar {
                 region.setSelectedIndex(document.region.ordinal());
             }
             zoom.setSelectedIndex(workspace.getZoom() - 1);
+            preview.setSelected(workspace.isPreview());
         } finally {
             syncing = false;
         }

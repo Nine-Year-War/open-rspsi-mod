@@ -4,9 +4,12 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.GraphicsEnvironment;
 import java.awt.GridBagLayout;
+import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
@@ -36,6 +39,7 @@ import rspsi.History;
 import rspsi.Interfaces;
 import rspsi.Log;
 import rspsi.Media;
+import rspsi.SceneLayout;
 import rspsi.Selected;
 import rspsi.Settings;
 
@@ -81,6 +85,11 @@ public class Workspace extends Game {
     private static final int OUTLINE_COLOR = 0xeeeeee;
     /** How opaque the shading inside the outline is (View > Shaded), out of 256. */
     private static final int SHADE_ALPHA = 128;
+    /** Outline colours: the selection's container (dim), and the component under the mouse (blue). */
+    private static final int CONTAINER_COLOR = 0x808080;
+    private static final int HOVER_COLOR = 0x3399ff;
+    /** How opaque the selection box's fill is, out of 256. */
+    private static final int BOX_ALPHA = 48;
     /** How opaque the reference image is (View > Reference), out of 256. */
     private static final int REFERENCE_ALPHA = 128;
 
@@ -112,8 +121,13 @@ public class Workspace extends Game {
     private DrawArea areaFullscreen;
     private int[] fullscreenLineOffsets;
 
-    /** Whether the mouse is over the game screen (for the status bar). */
-    public volatile boolean mouseOver;
+    /** See {@link #isPreview}. */
+    private volatile boolean preview;
+    private volatile SceneLayout.Placed hovered;
+    private volatile Rectangle selectionBox;
+
+    /** Where the mouse is on the game screen, or null if it is not over it (for the status bar). */
+    public volatile Point scenePoint;
 
     /** The last frame error reported, so a failure repeating every frame is logged once. */
     private String lastFrameError;
@@ -144,17 +158,28 @@ public class Workspace extends Game {
         window.setMinimumSize(new Dimension(900, 600));
 
         initEmbedded(GAME_WIDTH, GAME_HEIGHT);
-        addMouseListener(new java.awt.event.MouseAdapter() {
+        gameInput = false; // Edit mode: the editor has the mouse (see setPreview)
+        SceneMouse sceneMouse = new SceneMouse(this);
+        addMouseListener(sceneMouse);
+        addMouseMotionListener(sceneMouse);
+        MouseAdapter tracker = new MouseAdapter() {
             @Override
-            public void mouseEntered(java.awt.event.MouseEvent e) {
-                mouseOver = true;
+            public void mouseMoved(MouseEvent e) {
+                scenePoint = toGamePoint(e.getX(), e.getY());
             }
 
             @Override
-            public void mouseExited(java.awt.event.MouseEvent e) {
-                mouseOver = false;
+            public void mouseDragged(MouseEvent e) {
+                scenePoint = toGamePoint(e.getX(), e.getY());
             }
-        });
+
+            @Override
+            public void mouseExited(MouseEvent e) {
+                scenePoint = null;
+            }
+        };
+        addMouseListener(tracker);
+        addMouseMotionListener(tracker);
         applyZoom();
         boolean firstLaunch = Settings.windowBounds() == null;
         sizeWindow();
@@ -432,41 +457,149 @@ public class Workspace extends Game {
     }
 
     /**
-     * Draws the reference image, and the outline and shading of the selected objects. Interfaces
-     * are matched by ID, since the parent drawn may be a stretched copy (see
+     * Draws the editor's marks over the active interface, once it and everything in it has been
+     * drawn: the reference image, the selection (white, shaded if View > Shaded is on), the
+     * selection's container (dim), the component under the mouse (blue) and the selection box.
+     * Interfaces are matched by ID, since the one drawn may be a stretched copy (see
      * {@link #drawFullscreenInterface}).
      */
     @Override
     protected void drawInterfaceOverlay(IfType parent, int x, int y, int scrollY) {
-        Image24 reference = Editor.reference;
-        IfType topParent = Editor.topParent();
-        if (Editor.showReference && (reference != null) && (topParent != null) && (parent.id == topParent.id)) {
-            reference.draw(x, y, REFERENCE_ALPHA);
-        }
-
-        if (!Editor.outline) {
+        Document document = Editor.active();
+        if ((document == null) || (parent.id != document.root.id)) {
             return;
         }
 
-        for (Selected selected : Editor.selection()) {
-            IfType component = selected.component();
-            if ((selected.parent() == null) || (selected.parent().id != parent.id) || (component == null)) {
-                continue;
-            }
+        Image24 reference = Editor.reference;
+        if (Editor.showReference && (reference != null)) {
+            reference.draw(x, y, REFERENCE_ALPHA);
+        }
 
-            int left = x;
-            int top = y;
-            int layer = selected.layer();
-            if ((layer >= 0) && (parent.childX != null) && (layer < parent.childX.length)) {
-                left += parent.childX[layer] + component.x;
-                top += (parent.childY[layer] - scrollY) + component.y;
-            }
+        SceneLayout layout = SceneLayout.of(document, this::isShownInScene);
+        // Layout positions are on the game screen; this drawing area starts where the interface does.
+        int dx = x - layout.root().bounds().x;
+        int dy = y - layout.root().bounds().y;
 
-            Draw2D.drawRect(left - 1, top - 1, component.width + 2, component.height + 2, OUTLINE_COLOR);
-            if (Editor.shaded) {
-                Draw2D.fillRect(left, top, component.width, component.height, OUTLINE_COLOR, SHADE_ALPHA);
+        if (Editor.outline) {
+            for (Selected selected : document.selection) {
+                SceneLayout.Placed container = selected.isWhole() ? null : findContainer(layout, selected.parent());
+                if (container != null) {
+                    outline(container.bounds(), dx, dy, CONTAINER_COLOR);
+                }
+            }
+            for (Selected selected : document.selection) {
+                SceneLayout.Placed placed = layout.find(selected);
+                if (placed != null) {
+                    outline(placed.bounds(), dx, dy, OUTLINE_COLOR);
+                    if (Editor.shaded) {
+                        Rectangle r = placed.bounds();
+                        Draw2D.fillRect(r.x + dx, r.y + dy, r.width, r.height, OUTLINE_COLOR, SHADE_ALPHA);
+                    }
+                }
             }
         }
+
+        SceneLayout.Placed hover = hovered;
+        if ((hover != null) && !document.selection.contains(hover.selected())) {
+            SceneLayout.Placed placed = layout.find(hover.selected());
+            if (placed != null) {
+                outline(placed.bounds(), dx, dy, HOVER_COLOR);
+            }
+        }
+
+        Rectangle box = selectionBox;
+        if (box != null) {
+            Draw2D.fillRect(box.x + dx, box.y + dy, box.width, box.height, HOVER_COLOR, BOX_ALPHA);
+            Draw2D.drawRect(box.x + dx, box.y + dy, box.width, box.height, HOVER_COLOR);
+        }
+    }
+
+    /** Where a container is drawn (the first place, if it is used more than once). */
+    private static SceneLayout.Placed findContainer(SceneLayout layout, IfType container) {
+        if (layout.root().selected().component() == container) {
+            return null; // the interface itself: no need to mark it
+        }
+        for (SceneLayout.Placed placed : layout.all()) {
+            if (placed.selected().component() == container) {
+                return placed;
+            }
+        }
+        return null;
+    }
+
+    private static void outline(Rectangle bounds, int dx, int dy, int color) {
+        Draw2D.drawRect(bounds.x + dx - 1, bounds.y + dy - 1, bounds.width + 2, bounds.height + 2, color);
+    }
+
+    /* Selecting in the Scene */
+
+    /** In Preview mode the game has the mouse and keyboard; in Edit mode (the default) the editor does. */
+    public boolean isPreview() {
+        return preview;
+    }
+
+    public void setPreview(boolean preview) {
+        this.preview = preview;
+        gameInput = preview;
+        if (!preview) {
+            mouseX = -1; // the game no longer sees the mouse
+            mouseY = -1;
+        }
+        setHovered(null);
+        setSelectionBox(null);
+        toolBar.sync();
+        menuBar.sync();
+    }
+
+    /** Selects the active interface itself, so no layer is selected (Escape). */
+    public void deselect() {
+        if (Editor.active() == null) {
+            return;
+        }
+        setSelectionBox(null);
+        Editor.select(java.util.List.of());
+        layerTree.showSelection();
+        selectionChanged();
+    }
+
+    /** The active interface laid out as it is drawn now (see {@link SceneLayout}), or null if none is open. */
+    public SceneLayout sceneLayout() {
+        Document document = Editor.active();
+        return (document == null) ? null : SceneLayout.of(document, this::isShownInScene);
+    }
+
+    /** The component under the mouse, outlined in blue, or null. */
+    public SceneLayout.Placed getHovered() {
+        return hovered;
+    }
+
+    public void setHovered(SceneLayout.Placed hovered) {
+        SceneLayout.Placed old = this.hovered;
+        this.hovered = hovered;
+        if ((old == null) ? (hovered != null) : ((hovered == null) || !old.selected().equals(hovered.selected()))) {
+            updateInterfaces(); // the sidebar and chat box are only redrawn when asked
+        }
+    }
+
+    /** The selection box being dragged (game coordinates), or null. */
+    public Rectangle getSelectionBox() {
+        return selectionBox;
+    }
+
+    public void setSelectionBox(Rectangle box) {
+        selectionBox = box;
+        updateInterfaces();
+    }
+
+    /** Hides the active interface's hidden components (the Hierarchy's eye icons). */
+    @Override
+    protected boolean isInterfaceShown(IfType iface) {
+        return isShownInScene(iface);
+    }
+
+    private boolean isShownInScene(IfType iface) {
+        Document document = Editor.active();
+        return (document == null) || !document.hidden.contains(iface.id);
     }
 
     /** Redraws every interface area. */

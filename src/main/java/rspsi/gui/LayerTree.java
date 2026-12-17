@@ -1,32 +1,69 @@
 package rspsi.gui;
 
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import java.awt.Toolkit;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.Transferable;
+import java.awt.datatransfer.UnsupportedFlavorException;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseListener;
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
+import javax.swing.DropMode;
+import javax.swing.Icon;
+import javax.swing.JComponent;
+import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JTextField;
 import javax.swing.JTree;
+import javax.swing.SwingUtilities;
+import javax.swing.ToolTipManager;
+import javax.swing.TransferHandler;
 import javax.swing.event.TreeSelectionEvent;
 import javax.swing.tree.DefaultMutableTreeNode;
+import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.DefaultTreeModel;
+import javax.swing.tree.TreeNode;
 import javax.swing.tree.TreePath;
 
 import client.IfType;
 import rspsi.Backups;
 import rspsi.Document;
 import rspsi.Editor;
+import rspsi.History;
 import rspsi.IfTypeBean;
 import rspsi.Interfaces;
+import rspsi.SceneLayout;
 import rspsi.Selected;
 
 /**
  * The Hierarchy: each open interface as a root, with its layers (each container's children, in
- * layer order) under it. Selecting nodes selects those objects for editing; selecting inside
- * another interface switches to its tab.
+ * layer order) under it.
+ * <ul>
+ * <li>Selecting nodes selects those objects for editing; selecting inside another interface
+ * switches to it. Selecting in the Scene selects here too.</li>
+ * <li>The eye at the start of each layer hides or shows it in the Scene (editor-only, not saved).</li>
+ * <li>Layers can be dragged to reorder them, or onto a container to move them into it, keeping
+ * their place on screen. One undoable step.</li>
+ * <li>The search box finds layers by ID, type, text or image name; Enter finds the next one.</li>
+ * </ul>
  */
-public class LayerTree extends JScrollPane {
+public class LayerTree extends JPanel {
 
     /**
      * What a node stands for: an open interface ({@code layer} -1), or one layer of a container
@@ -38,9 +75,13 @@ public class LayerTree extends JScrollPane {
             return Interfaces.get(id) == null;
         }
 
+        boolean isWhole() {
+            return layer == -1;
+        }
+
         Selected toSelected() {
             IfType component = Interfaces.get(id);
-            return (layer == -1) ? Selected.whole(component) : new Selected(component, parent, layer, parentLayer);
+            return isWhole() ? Selected.whole(component) : new Selected(component, parent, layer, parentLayer);
         }
 
         @Override
@@ -50,23 +91,47 @@ public class LayerTree extends JScrollPane {
 
     }
 
+    /** The width of the eye at the start of each layer's row. */
+    private static final int EYE_WIDTH = 16;
+
     private final Workspace workspace;
     private final JTree tree = new JTree(new DefaultMutableTreeNode("Open interfaces"));
+    private final JTextField search = new JTextField();
     /** True while the tree is rebuilt or its selection set by the editor, not the user. */
     private boolean updating;
 
     public LayerTree(Workspace workspace) {
+        super(new BorderLayout());
         this.workspace = workspace;
         tree.setRootVisible(false);
         tree.setShowsRootHandles(true);
         tree.addTreeSelectionListener(this::selectionChanged);
-        setViewportView(tree);
+        tree.setCellRenderer(new Renderer());
+        ToolTipManager.sharedInstance().registerComponent(tree);
+        installEyeListener();
+        tree.setDragEnabled(true);
+        tree.setDropMode(DropMode.ON_OR_INSERT);
+        tree.setTransferHandler(new LayerTransfer());
+
+        search.putClientProperty("JTextField.placeholderText", "Search layers");
+        search.putClientProperty("JTextField.variant", "search");
+        search.setToolTipText("Find layers by ID, type, text or image name: Enter finds the next one (\u2318F / Ctrl+F)");
+        search.addActionListener(e -> findNext());
+
+        add(search, BorderLayout.NORTH);
+        add(new JScrollPane(tree), BorderLayout.CENTER);
         setPreferredSize(new Dimension(260, 400));
     }
 
     /** The tree component. */
     public JTree getTree() {
         return tree;
+    }
+
+    /** Moves the keyboard to the search box (Cmd/Ctrl+F). */
+    public void focusSearch() {
+        search.requestFocusInWindow();
+        search.selectAll();
     }
 
     /** Shows "Nothing loaded" again (used when every interface is replaced). */
@@ -109,32 +174,84 @@ public class LayerTree extends JScrollPane {
         }
     }
 
-    /** Selects the active document's selection in the tree, opening its root. */
+    /** Opens the active interface's root and scrolls to it; selects its selection if the tree shows another's. */
     public void showActive() {
-        Document active = Editor.active();
-        if (active == null) {
+        DefaultMutableTreeNode documentNode = documentNode(Editor.active());
+        if (documentNode == null) {
             return;
+        }
+        TreePath documentPath = new TreePath(documentNode.getPath());
+        tree.expandPath(documentPath);
+        reveal(documentPath);
+        if (!selectionIsIn(Editor.active())) {
+            showSelection();
+        }
+    }
+
+    /** Selects in the tree what is selected in the active interface (after selecting in the Scene). */
+    public void showSelection() {
+        Document document = Editor.active();
+        DefaultMutableTreeNode documentNode = documentNode(document);
+        if (documentNode == null) {
+            return;
+        }
+        List<TreePath> paths = new ArrayList<>();
+        for (Selected selected : document.selection) {
+            DefaultMutableTreeNode node = selected.isWhole() ? documentNode : find(documentNode, selected);
+            if (node != null) {
+                paths.add(new TreePath(node.getPath()));
+            }
+        }
+        if (paths.isEmpty()) {
+            paths.add(new TreePath(documentNode.getPath()));
+        }
+        boolean was = updating;
+        updating = true;
+        try {
+            tree.setSelectionPaths(paths.toArray(new TreePath[0]));
+            reveal(paths.get(0));
+        } finally {
+            updating = was;
+        }
+    }
+
+    /**
+     * Opens the path's parents and scrolls the tree up or down to it, keeping the left edge (and
+     * the eyes) in view, which {@link JTree#scrollPathToVisible} would scroll away from.
+     */
+    private void reveal(TreePath path) {
+        tree.makeVisible(path);
+        Rectangle bounds = tree.getPathBounds(path);
+        if (bounds != null) {
+            tree.scrollRectToVisible(new Rectangle(0, bounds.y, 1, bounds.height));
+        }
+    }
+
+    private DefaultMutableTreeNode documentNode(Document document) {
+        if (document == null) {
+            return null;
         }
         DefaultMutableTreeNode root = (DefaultMutableTreeNode) tree.getModel().getRoot();
         for (int i = 0; i < root.getChildCount(); i++) {
             DefaultMutableTreeNode documentNode = (DefaultMutableTreeNode) root.getChildAt(i);
-            if (((Node) documentNode.getUserObject()).document() != active) {
-                continue;
+            if (((Node) documentNode.getUserObject()).document() == document) {
+                return documentNode;
             }
-            TreePath documentPath = new TreePath(documentNode.getPath());
-            tree.expandPath(documentPath);
-            tree.scrollPathToVisible(documentPath);
-            if (!selectionIsIn(active)) {
-                boolean was = updating;
-                updating = true;
-                try {
-                    tree.setSelectionPath(documentPath);
-                } finally {
-                    updating = was;
-                }
-            }
-            return;
         }
+        return null;
+    }
+
+    /** The node for a selected layer under an interface's node, or null. */
+    private static DefaultMutableTreeNode find(DefaultMutableTreeNode documentNode, Selected selected) {
+        Enumeration<TreeNode> nodes = documentNode.preorderEnumeration();
+        while (nodes.hasMoreElements()) {
+            DefaultMutableTreeNode node = (DefaultMutableTreeNode) nodes.nextElement();
+            if ((node.getUserObject() instanceof Node layer) && !layer.isWhole()
+                && (layer.parent() == selected.parent()) && (layer.layer() == selected.layer())) {
+                return node;
+            }
+        }
+        return null;
     }
 
     private boolean selectionIsIn(Document document) {
@@ -256,6 +373,356 @@ public class LayerTree extends JScrollPane {
         }
         Editor.select(selection);
         workspace.selectionChanged();
+    }
+
+    /* Visibility (the eye) */
+
+    /**
+     * Listens for clicks on the eyes ahead of the tree's own listeners, so that a click on an
+     * eye toggles it without selecting the row.
+     */
+    private void installEyeListener() {
+        MouseListener[] others = tree.getMouseListeners();
+        for (MouseListener other : others) {
+            tree.removeMouseListener(other);
+        }
+        tree.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent event) {
+                if (SwingUtilities.isLeftMouseButton(event) && toggleEye(event)) {
+                    event.consume();
+                }
+            }
+        });
+        for (MouseListener other : others) {
+            tree.addMouseListener(other);
+        }
+    }
+
+    /** Toggles a layer's visibility in the Scene if its eye was clicked; returns whether it was. */
+    private boolean toggleEye(MouseEvent event) {
+        TreePath path = tree.getPathForLocation(event.getX(), event.getY());
+        if (path == null) {
+            return false;
+        }
+        Rectangle bounds = tree.getPathBounds(path);
+        if ((bounds == null) || (event.getX() >= (bounds.x + EYE_WIDTH))
+            || !(((DefaultMutableTreeNode) path.getLastPathComponent()).getUserObject() instanceof Node node)
+            || node.isWhole()) {
+            return false;
+        }
+        node.document().setHidden(node.id(), !node.document().hidden.contains(node.id()));
+        workspace.setHovered(null);
+        workspace.updateInterfaces();
+        tree.repaint();
+        return true;
+    }
+
+    /** Draws each layer with its eye, and greys out hidden ones. */
+    private static final class Renderer extends DefaultTreeCellRenderer {
+
+        @Override
+        public Component getTreeCellRendererComponent(JTree tree, Object value, boolean selected, boolean expanded,
+                                                      boolean leaf, int row, boolean focus) {
+            super.getTreeCellRendererComponent(tree, value, selected, expanded, leaf, row, focus);
+            setToolTipText(null);
+            if ((((DefaultMutableTreeNode) value).getUserObject() instanceof Node node) && !node.isWhole()) {
+                boolean hidden = node.document().hidden.contains(node.id());
+                setIcon(new EyeIcon(!hidden, getIcon()));
+                if (hidden && !selected) {
+                    setForeground(Color.GRAY);
+                }
+                setToolTipText(hidden ? "Hidden in the Scene (click the eye to show it)" : "Click the eye to hide it in the Scene");
+            }
+            return this;
+        }
+
+    }
+
+    /** An eye (open, or crossed out) followed by the node's usual icon. */
+    private record EyeIcon(boolean open, Icon icon) implements Icon {
+
+        @Override
+        public void paintIcon(Component component, Graphics g, int x, int y) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int middle = y + (getIconHeight() / 2);
+            g2.setColor(open ? new Color(80, 80, 80) : new Color(170, 170, 170));
+            g2.drawOval(x + 1, middle - 4, 12, 8);
+            if (open) {
+                g2.fillOval(x + 5, middle - 2, 4, 4);
+            } else {
+                g2.drawLine(x + 2, middle + 5, x + 12, middle - 5);
+            }
+            if (icon != null) {
+                icon.paintIcon(component, g2, x + EYE_WIDTH, y + ((getIconHeight() - icon.getIconHeight()) / 2));
+            }
+            g2.dispose();
+        }
+
+        @Override
+        public int getIconWidth() {
+            return EYE_WIDTH + ((icon == null) ? 0 : icon.getIconWidth());
+        }
+
+        @Override
+        public int getIconHeight() {
+            return Math.max(12, (icon == null) ? 0 : icon.getIconHeight());
+        }
+
+    }
+
+    /* Search */
+
+    /** Selects the next layer (after the selected one, wrapping round) matching the search text. */
+    private void findNext() {
+        String query = search.getText().trim().toLowerCase(Locale.ROOT);
+        if (query.isEmpty()) {
+            return;
+        }
+        List<DefaultMutableTreeNode> nodes = new ArrayList<>();
+        Enumeration<TreeNode> all = ((DefaultMutableTreeNode) tree.getModel().getRoot()).preorderEnumeration();
+        while (all.hasMoreElements()) {
+            DefaultMutableTreeNode node = (DefaultMutableTreeNode) all.nextElement();
+            if (node.getUserObject() instanceof Node) {
+                nodes.add(node);
+            }
+        }
+        if (nodes.isEmpty()) {
+            return;
+        }
+        TreePath current = tree.getLeadSelectionPath();
+        int start = (current == null) ? -1 : nodes.indexOf((DefaultMutableTreeNode) current.getLastPathComponent());
+        for (int i = 1; i <= nodes.size(); i++) {
+            DefaultMutableTreeNode node = nodes.get((start + i) % nodes.size());
+            if (matches((Node) node.getUserObject(), query)) {
+                TreePath path = new TreePath(node.getPath());
+                tree.setSelectionPath(path);
+                reveal(path);
+                return;
+            }
+        }
+        Toolkit.getDefaultToolkit().beep();
+    }
+
+    /** Whether a node's label (ID, position, type) or its text, option, tooltip or image names contain the query. */
+    private static boolean matches(Node node, String query) {
+        if (node.label().toLowerCase(Locale.ROOT).contains(query)) {
+            return true;
+        }
+        IfType iface = Interfaces.get(node.id());
+        if (iface == null) {
+            return false;
+        }
+        for (String text : new String[]{iface.text, iface.activeText, iface.option, iface.tooltip, iface.imageName, iface.activeImageName}) {
+            if ((text != null) && text.toLowerCase(Locale.ROOT).contains(query)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /* Drag and drop */
+
+    /**
+     * Dragging layers within one interface: dropped between layers they move there; dropped on a
+     * container they move into it, on top, keeping their place on screen.
+     */
+    private final class LayerTransfer extends TransferHandler {
+
+        private static final DataFlavor FLAVOR = new DataFlavor(List.class, "Hierarchy layers");
+
+        /** Where a drop puts layers: a container in an interface, and the layer to insert them at. */
+        private record Target(Document document, IfType container, int index) {
+        }
+
+        @Override
+        public int getSourceActions(JComponent component) {
+            return MOVE;
+        }
+
+        @Override
+        protected Transferable createTransferable(JComponent component) {
+            List<Node> dragged = new ArrayList<>();
+            TreePath[] paths = tree.getSelectionPaths();
+            if (paths != null) {
+                for (TreePath path : paths) {
+                    if ((((DefaultMutableTreeNode) path.getLastPathComponent()).getUserObject() instanceof Node node)
+                        && !node.isWhole() && !node.isMissing()) {
+                        dragged.add(node);
+                    }
+                }
+            }
+            if (dragged.isEmpty()) {
+                return null;
+            }
+            return new Transferable() {
+                @Override
+                public DataFlavor[] getTransferDataFlavors() {
+                    return new DataFlavor[]{FLAVOR};
+                }
+
+                @Override
+                public boolean isDataFlavorSupported(DataFlavor candidate) {
+                    return FLAVOR.equals(candidate);
+                }
+
+                @Override
+                public Object getTransferData(DataFlavor candidate) {
+                    return dragged;
+                }
+            };
+        }
+
+        @Override
+        public boolean canImport(TransferSupport support) {
+            return support.isDrop() && support.isDataFlavorSupported(FLAVOR) && (target(support) != null);
+        }
+
+        @Override
+        public boolean importData(TransferSupport support) {
+            Target target = target(support);
+            if (target == null) {
+                return false;
+            }
+            move(dragged(support), target);
+            return true;
+        }
+
+        @SuppressWarnings("unchecked")
+        private static List<Node> dragged(TransferSupport support) {
+            try {
+                return (List<Node>) support.getTransferable().getTransferData(FLAVOR);
+            } catch (UnsupportedFlavorException | IOException e) {
+                return List.of();
+            }
+        }
+
+        /**
+         * Where the layers would go, or null if they cannot: into another interface, into
+         * themselves or one of their own containers' descendants, or onto a non-container's edge.
+         */
+        private Target target(TransferSupport support) {
+            JTree.DropLocation location = (JTree.DropLocation) support.getDropLocation();
+            if ((location.getPath() == null)
+                || !(((DefaultMutableTreeNode) location.getPath().getLastPathComponent()).getUserObject() instanceof Node node)) {
+                return null;
+            }
+            IfType component = Interfaces.get(node.id());
+            boolean container = (component != null) && (component.type == IfType.TYPE_PARENT) && (component.childID != null);
+            Target target;
+            if (location.getChildIndex() >= 0) {
+                if (!container) {
+                    return null;
+                }
+                target = new Target(node.document(), component, location.getChildIndex()); // between its layers
+            } else if (container) {
+                target = new Target(node.document(), component, component.childID.length); // into it, on top
+            } else if (!node.isWhole()) {
+                target = new Target(node.document(), node.parent(), node.layer()); // just below that layer
+            } else {
+                return null;
+            }
+
+            List<Node> dragged = dragged(support);
+            if (dragged.isEmpty()) {
+                return null;
+            }
+            for (Node layer : dragged) {
+                if ((layer.document() != target.document())
+                    || Interfaces.contains(Interfaces.get(layer.id()), target.container().id)) {
+                    return null;
+                }
+            }
+            return target;
+        }
+
+        /** Takes the layers out of their containers and inserts them, in their order, at the target. */
+        private void move(List<Node> dragged, Target target) {
+            if (Editor.active() != target.document()) {
+                Editor.activate(target.document());
+            }
+            // Where everything is on screen now, so a layer moved to another container stays put.
+            SceneLayout layout = workspace.sceneLayout();
+            SceneLayout.Placed into = null;
+            if (layout != null) {
+                for (SceneLayout.Placed placed : layout.all()) {
+                    if (placed.selected().component() == target.container()) {
+                        into = placed;
+                    }
+                }
+                if (target.container() == target.document().root) {
+                    into = layout.root();
+                }
+            }
+            SceneLayout.Placed intoPlace = into;
+
+            // Remove from the end of each container first, so the other layers' indices still hold.
+            List<Node> ordered = new ArrayList<>(dragged);
+            ordered.sort(Comparator.comparingInt(Node::layer).reversed());
+            Set<Integer> touched = new HashSet<>();
+            for (Node layer : ordered) {
+                touched.add(layer.parent().id);
+            }
+            touched.add(target.container().id);
+
+            int[] inserted = new int[2];
+            History.record(dragged.size() == 1 ? "Move layer" : "Move layers", List.copyOf(touched), () -> {
+                int index = target.index();
+                List<int[]> moving = new ArrayList<>();
+                for (Node layer : ordered) {
+                    IfType parent = layer.parent();
+                    IfType child = Interfaces.get(layer.id());
+                    int x = parent.childX[layer.layer()];
+                    int y = parent.childY[layer.layer()];
+                    if ((parent != target.container()) && (layout != null) && (intoPlace != null)) {
+                        SceneLayout.Placed from = layout.find(new Selected(child, parent, layer.layer(), layer.parentLayer()));
+                        if (from != null) {
+                            x = from.bounds().x - child.x - intoPlace.bounds().x;
+                            y = (from.bounds().y - child.y - intoPlace.bounds().y) + target.container().scrollPosition;
+                        }
+                    }
+                    Interfaces.removeChild(parent, layer.layer());
+                    if ((parent == target.container()) && (layer.layer() < index)) {
+                        index--; // the layers after it moved down by one
+                    }
+                    moving.add(0, new int[]{layer.id(), x, y});
+                }
+                inserted[0] = index;
+                for (int[] layer : moving) {
+                    Interfaces.insertChild(target.container(), index++, layer[0], layer[1], layer[2]);
+                }
+                inserted[1] = index;
+            });
+
+            // Select the moved layers where they are now.
+            List<Selected> selection = new ArrayList<>();
+            int parentLayer = parentLayerOf(target);
+            for (int layer = inserted[0]; layer < inserted[1]; layer++) {
+                selection.add(new Selected(Interfaces.get(target.container().childID[layer]), target.container(), layer, parentLayer));
+            }
+            Editor.select(selection);
+            update();
+            showSelection();
+            workspace.selectionChanged();
+        }
+
+        /** The target container's layer in its own parent, or -1 if it is the interface itself. */
+        private int parentLayerOf(Target target) {
+            if (target.container() == target.document().root) {
+                return -1;
+            }
+            DefaultMutableTreeNode documentNode = documentNode(target.document());
+            Enumeration<TreeNode> nodes = documentNode.preorderEnumeration();
+            while (nodes.hasMoreElements()) {
+                if ((((DefaultMutableTreeNode) nodes.nextElement()).getUserObject() instanceof Node node)
+                    && !node.isWhole() && (node.id() == target.container().id)) {
+                    return node.layer();
+                }
+            }
+            return -1;
+        }
+
     }
 
 }

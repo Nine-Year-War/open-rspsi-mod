@@ -20,6 +20,9 @@ import rspsi.History;
  * <li>Cmd/Ctrl+Z undo; Shift+Cmd/Ctrl+Z and Ctrl+Y redo</li>
  * <li>Cmd/Ctrl+W close the active interface</li>
  * <li>Cmd/Ctrl+1, 2, 3 zoom</li>
+ * <li>Cmd/Ctrl+P Preview on or off</li>
+ * <li>Cmd/Ctrl+F search the Hierarchy</li>
+ * <li>Escape, in the Scene while editing: select the interface itself (deselect)</li>
  * </ul>
  */
 public final class Shortcuts implements KeyEventDispatcher {
@@ -37,12 +40,15 @@ public final class Shortcuts implements KeyEventDispatcher {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if ((event.getID() != KeyEvent.KEY_PRESSED) || ((event.getModifiersEx() & EditorMenuBar.MENU_MASK) == 0)) {
+        if (event.getID() != KeyEvent.KEY_PRESSED) {
             return false;
         }
         Window window = SwingUtilities.getWindowAncestor(event.getComponent());
         if ((event.getComponent() != workspace.getWindow()) && (window != workspace.getWindow())) {
             return false; // a dialog of its own, such as a file chooser
+        }
+        if ((event.getModifiersEx() & EditorMenuBar.MENU_MASK) == 0) {
+            return plainKey(event);
         }
 
         boolean shift = (event.getModifiersEx() & InputEvent.SHIFT_DOWN_MASK) != 0;
@@ -61,11 +67,25 @@ public final class Shortcuts implements KeyEventDispatcher {
                 }
             }
             case KeyEvent.VK_1, KeyEvent.VK_2, KeyEvent.VK_3 -> workspace.setZoom(event.getKeyCode() - KeyEvent.VK_0);
+            case KeyEvent.VK_P -> workspace.setPreview(!workspace.isPreview());
+            case KeyEvent.VK_F -> workspace.layerTree.focusSearch();
             default -> {
                 return false;
             }
         }
         return true;
+    }
+
+    /** Keys without Cmd/Ctrl, which only count while the Scene has the keyboard and is being edited. */
+    private boolean plainKey(KeyEvent event) {
+        if ((event.getComponent() != workspace) || workspace.isPreview() || (Editor.active() == null)) {
+            return false;
+        }
+        if ((event.getKeyCode() == KeyEvent.VK_ESCAPE) && (event.getModifiersEx() == 0)) {
+            workspace.deselect();
+            return true;
+        }
+        return false;
     }
 
 }
