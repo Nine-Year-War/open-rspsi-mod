@@ -14,13 +14,11 @@ import rspsi.client.client;
 import rspsi.client.sign.signlink;
 import rspsi.gui.menu.*;
 
-import static rspsi.Main.instance2;
 import static rspsi.Main.workspace;
 import static rspsi.Rspsi.get;
 
 public class Menu extends JMenuBar implements ActionListener {
 	signlink signlink = new signlink();
-	WindowManager windowManager = new WindowManager();
 
 	private JButton refreshButton;
 
@@ -56,6 +54,44 @@ public class Menu extends JMenuBar implements ActionListener {
 			System.out.println("Saving disabled");
 			// Optionally, perform any cleanup or update UI if needed
 		}
+	}
+
+	/**
+	 * Finds a check box menu item by its label, searching every menu and submenu. Menus are
+	 * looked up by name rather than position, so adding to the menu bar cannot break this.
+	 */
+	public JCheckBox findCheckBox(String label) {
+		for (int i = 0; i < getMenuCount(); i++) {
+			JCheckBox found = findCheckBox(getMenu(i), label);
+			if (found != null)
+				return found;
+		}
+		throw new IllegalStateException("No menu check box labelled \"" + label + "\"");
+	}
+
+	/** Finds a top-level menu by its label, or returns null. */
+	public JMenu findMenu(String label) {
+		for (int i = 0; i < getMenuCount(); i++) {
+			JMenu menu = getMenu(i);
+			if (menu != null && label.equals(menu.getText()))
+				return menu;
+		}
+		return null;
+	}
+
+	private static JCheckBox findCheckBox(JMenu menu, String label) {
+		if (menu == null)
+			return null;
+		for (Component component : menu.getMenuComponents()) {
+			if (component instanceof JCheckBox box && label.equals(box.getText()))
+				return box;
+			if (component instanceof JMenu submenu) {
+				JCheckBox found = findCheckBox(submenu, label);
+				if (found != null)
+					return found;
+			}
+		}
+		return null;
 	}
 
 	private int findMenuItemIndex(JMenu menu, String itemName) {
@@ -115,7 +151,7 @@ public class Menu extends JMenuBar implements ActionListener {
 		duplicateRadioButton = new JCheckBox("Backup Modifications to DAT File...");
 		duplicateRadioButton.addActionListener(this);
 
-		JMenu toolsMenu1 = getMenu(5); // Assuming "Tools" is at index 10
+		JMenu toolsMenu1 = findMenu("Tools");
 		if (toolsMenu1 != null) {
 			toolsMenu1.add(toRsiFileRadioButton);
 			toolsMenu1.add(duplicateRadioButton);
@@ -198,26 +234,19 @@ public class Menu extends JMenuBar implements ActionListener {
 					options[0]
 			);
 
-			// Handle the response
 			if (response == JOptionPane.YES_OPTION) {
-				System.out.println("Refreshed. Saved Work.");
-				// Save work
-				SaveChanges.exportRsi2(0, "./Saves");
-				SaveChanges.toFile2();
-				// Refresh application
-				WindowManager.setRefreshButtonClicked(true);
-				instance2.closeWindow();
-				instance2.reopenWindow();
+				// Only restart once the work is safely saved (nothing to save if nothing is loaded).
+				if (Main.topParent != null
+						&& !(SaveChanges.exportRsi2(0, SaveChanges.SAVES_DIR) && SaveChanges.toFile2())) {
+					workspace.promptForNotice("Could not save your work to the Saves folder, so RSPSi was not refreshed."
+							+ "\nSee the console for details.");
+					return;
+				}
+				restart();
 			} else if (response == JOptionPane.NO_OPTION) {
-				System.out.println("Refreshed Program. Work not Saved.");
-				// Refresh application without saving
-				WindowManager.setRefreshButtonClicked(true);
-				instance2.closeWindow();
-				instance2.reopenWindow();
-			} else if (response == JOptionPane.CANCEL_OPTION) {
-				System.out.println("Cancelled.");
-				// No action needed for cancel
+				restart();
 			}
+			return;
 		}
 
 
@@ -317,7 +346,7 @@ public class Menu extends JMenuBar implements ActionListener {
 
             /**Tools menu**/
             if (cmd.equals("Magnifier")) {
-            	JCheckBox jcb = ((JCheckBox) getMenu(4).getMenuComponents()[0]);
+            	JCheckBox jcb = findCheckBox("Magnifier");
             	JPanel pane = workspace.getMagnifier().getMagnifier();
             	Main.magnifierOpen = jcb.isSelected();
             	pane.setVisible(jcb.isSelected());
@@ -332,7 +361,7 @@ public class Menu extends JMenuBar implements ActionListener {
             }
 
             if (cmd.equals("Values Editor")) {
-            	JCheckBox jcb = ((JCheckBox) getMenu(4).getMenuComponents()[1]);
+            	JCheckBox jcb = findCheckBox("Values Editor");
             	JPanel pane = workspace.getValuesEditor().getEditorPane();
             	pane.setVisible(jcb.isSelected());
             	workspace.getFrame().pack();
@@ -417,6 +446,12 @@ public class Menu extends JMenuBar implements ActionListener {
         }
         
 
+
+    /** Relaunches the editor; reports a failure and keeps this window if it cannot. */
+    private void restart() {
+    	if (!ProcessManager.restartApplication())
+    		workspace.promptForNotice("Could not restart RSPSi. See the console for details.");
+    }
 
     public JMenuBar getMenuBar() {
     	return this;

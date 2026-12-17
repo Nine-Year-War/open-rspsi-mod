@@ -422,15 +422,13 @@ public class ValuesEditor extends JPanel implements ActionListener, TableModelLi
 
 					if (tempValuesArray[abc].length > row)
 						tempValuesArray[abc][row] = value;
-				}
-
-				else if (nodeString.equals("ValuesRequired"))
+				} else if (nodeString.equals("ValuesRequired")) {
 					if (tempRequiredValues.length > row)
 						tempRequiredValues[row] = value;
-
-				else if (nodeString.equals("ValuesCompareType"))
+				} else if (nodeString.equals("ValuesCompareType")) {
 					if (tempValuesCompareType.length > row)
 						tempValuesCompareType[row] = value;
+				}
 
 			}
 		}

@@ -4,77 +4,69 @@ import rspsi.Main;
 import rspsi.Rspsi;
 import rspsi.client.Interface;
 
-import javax.swing.*;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.text.SimpleDateFormat;
-import java.util.Date;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 
-import static rspsi.Main.workspace;
-
+/**
+ * Timestamped backups of the interface being edited, written to the Saves folder.
+ * The folder is created when it does not exist yet.
+ */
 public class SaveChanges {
-    private static final SimpleDateFormat dateFormat = new SimpleDateFormat("yyyyMMdd_HHmmss");
-    public static void exportRsi2(final int type, String selectedPath) {
+
+    /** Where backups go, relative to the working directory. */
+    public static final String SAVES_DIR = "./Saves";
+
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss");
+
+    /**
+     * Exports the loaded interface (type 0) or the selected objects (type 1) as an .rsi file.
+     *
+     * @return true if the file was written; false if nothing is loaded or the write failed.
+     */
+    public static boolean exportRsi2(final int type, String selectedPath) {
+        if (Main.topParent == null) {
+            System.out.println("Nothing Loaded.");
+            return false;
+        }
+
+        String filePath = new File(selectedPath, getCurrentDateTime() + "_exported_file.rsi").getAbsolutePath();
         try {
-            if (Main.topParent == null) {
-                System.out.println("Nothing Loaded.");
-                return;
-            }
-
-            // Get the current date and time
-            String dateTimeString = getCurrentDateTime();
-
-            // Create the file path with the formatted date and time
-            String fileName = dateTimeString + "_exported_file.rsi";
-            String filePath = new File(selectedPath, fileName).getAbsolutePath();
-
-            // Export the file to the specified path
             Rspsi.export(filePath, type == 0 ? new Interface[]{Main.topParent} : Main.editing);
-
             System.out.println("File exported to: " + filePath);
-        } catch (Exception e) {
-            System.err.println("Error exporting RSI file: " + e.getMessage());
+            return true;
+        } catch (IOException | RuntimeException e) {
+            System.err.println("Error exporting RSI file to " + filePath + ": " + e);
             e.printStackTrace();
+            return false;
         }
     }
-    public static void toFile2() {
+
+    /**
+     * Packs the whole interface cache into a .dat file in the Saves folder.
+     *
+     * @return true if the file was written; false if nothing is loaded or the write failed.
+     */
+    public static boolean toFile2() {
         if (Main.topParent == null) {
             System.err.println("Nothing Loaded.");
-            return;
+            return false;
         }
 
-        // Get the current date and time in the desired format
-        String dateTimeString = getCurrentDateTime();
-
-        // Create the file name with the formatted date and time
-        String fileName = dateTimeString + "_exported_file.dat";
-
-        // Create the file path in the ./Saves directory
-        String filePath = "./Saves/" + fileName;
-
-        // Save the file to the specified path
-        try (FileOutputStream fos = new FileOutputStream(filePath)) {
-            Rspsi.packToData(filePath+ (!filePath.toLowerCase().endsWith(".dat") ? ".dat" : ""));
-            // For example:
-            // fos.write(yourDataBytes);
-
+        String filePath = new File(SAVES_DIR, getCurrentDateTime() + "_exported_file.dat").getAbsolutePath();
+        try {
+            Rspsi.packToData(filePath);
             System.out.println("File saved to: " + filePath);
-        } catch (IOException e) {
-            System.err.println("Error saving file: " + e.getMessage());
+            return true;
+        } catch (IOException | RuntimeException e) {
+            System.err.println("Error saving DAT file to " + filePath + ": " + e);
             e.printStackTrace();
+            return false;
         }
     }
-
-
-
-    public static void main(String[] args) {
-        Menu menu = new Menu(workspace);
-       toFile2();
-    }
-
 
     public static String getCurrentDateTime() {
-        return dateFormat.format(new Date());
+        return LocalDateTime.now().format(DATE_FORMAT);
     }
 }

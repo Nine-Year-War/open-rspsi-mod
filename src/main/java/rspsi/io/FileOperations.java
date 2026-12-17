@@ -6,6 +6,8 @@
 package rspsi.io;
 
 import java.io.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import rspsi.client.stream.Stream;
 
@@ -49,15 +51,17 @@ public class FileOperations {
 		}
 	}
 
-	public static void writeFile(String dir, Stream out) {
-		try {
-			DataOutputStream dos = new DataOutputStream(new FileOutputStream(
-					new File(dir)));
-			dos.write(out.buffer, 0, out.currentOffset);
-			dos.close();
-
-		} catch (IOException e) {
-			e.printStackTrace();
+	/**
+	 * Writes the stream's contents to a file, creating any missing parent folders.
+	 *
+	 * @throws IOException if the file could not be written; callers must report it.
+	 */
+	public static void writeFile(String dir, Stream out) throws IOException {
+		Path path = Path.of(dir).toAbsolutePath();
+		if (path.getParent() != null)
+			Files.createDirectories(path.getParent());
+		try (OutputStream os = Files.newOutputStream(path)) {
+			os.write(out.buffer, 0, out.currentOffset);
 		}
 	}
 

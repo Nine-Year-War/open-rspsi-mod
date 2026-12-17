@@ -153,8 +153,14 @@ public class File {
 
 				if (evt.getActionCommand().equalsIgnoreCase("ApproveSelection")) {
 					String path = fc.getSelectedFile().getAbsolutePath();
-					Rspsi.packToData(path + (!path.toLowerCase().endsWith(".dat") ? ".dat" : ""));
-					Main.browseDir = fc.getSelectedFile().getParentFile().getAbsolutePath();
+					path += !path.toLowerCase().endsWith(".dat") ? ".dat" : "";
+					try {
+						Rspsi.packToData(path);
+						Main.browseDir = fc.getSelectedFile().getParentFile().getAbsolutePath();
+					} catch (IOException e) {
+						e.printStackTrace();
+						workspace.promptForNotice("Could not save " + path + ":\n" + e);
+					}
 				}
 
 				else if (evt.getActionCommand().equalsIgnoreCase("CancelSelection"))
@@ -176,9 +182,14 @@ public class File {
 
 				if (evt.getActionCommand().equalsIgnoreCase("ApproveSelection")) {
 					String path = fc.getSelectedFile().getAbsolutePath();
-					Rspsi.export(path + (!path.toLowerCase().endsWith(".rsi") ? ".rsi" : ""),
-							type == 0 ? new Interface[] { Main.topParent } : Main.editing);
-					Main.browseDir = fc.getSelectedFile().getParentFile().getAbsolutePath();
+					path += !path.toLowerCase().endsWith(".rsi") ? ".rsi" : "";
+					try {
+						Rspsi.export(path, type == 0 ? new Interface[] { Main.topParent } : Main.editing);
+						Main.browseDir = fc.getSelectedFile().getParentFile().getAbsolutePath();
+					} catch (IOException e) {
+						e.printStackTrace();
+						workspace.promptForNotice("Could not export " + path + ":\n" + e);
+					}
 				}
 
 				else if (evt.getActionCommand().equalsIgnoreCase("CancelSelection"))

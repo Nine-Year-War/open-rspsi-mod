@@ -14,6 +14,8 @@ import rspsi.client.stream.Stream;
 import com.jagex.cache.Archive;
 import rspsi.io.FileOperations;
 
+import java.io.IOException;
+
 public class Rspsi extends Interface {
 
 //	public static TextDrawingArea[] tda;
@@ -594,14 +596,14 @@ public class Rspsi extends Interface {
         return 0;
 	}
 
-	public static void export(String dir, Interface[] rsi) {
+	public static void export(String dir, Interface[] rsi) throws IOException {
 		Stream out = new Stream(new byte[999999]);
 		out.writeWord(rsi.length > 1 ? -1 : rsi[0].id);
 		for (Interface rsi1 : rsi)
 			parse(rsi1, out);
 
 		FileOperations.writeFile(dir, out);
-		System.out.println("Dump success");
+		System.out.println("Exported to " + dir);
 	}
 
 	public static byte[] toData() {
@@ -611,11 +613,10 @@ public class Rspsi extends Interface {
 		return data;
 	}
 
-	public static void packToData(String dir) {
+	public static void packToData(String dir) throws IOException {
 		Stream out = parseAll();
 		FileOperations.writeFile(dir, out);
-
-		System.out.println("Dump success");
+		System.out.println("Packed to " + dir);
 	}
 
 	public static Stream parse(Interface parent, Stream out) {

@@ -23,7 +23,7 @@ public class View {
 	}
 
 	public void reference() {
-    	JCheckBox jcb = ((JCheckBox) workspace.menu.getMenu(2).getMenuComponents()[0]);
+    	JCheckBox jcb = workspace.menu.findCheckBox("Reference");
     	if (Main.reference == null)
     		setReference();
     	else
@@ -41,11 +41,11 @@ public class View {
 	            	String refDir = fc.getSelectedFile().getAbsolutePath();
 	            	Main.referenceDir = refDir;
 	            	Main.reference = new Sprite(refDir);
-	            	((JCheckBox) workspace.menu.getMenu(2).getMenuComponents()[0]).setSelected(true);
+	            	workspace.menu.findCheckBox("Reference").setSelected(true);
 	            	Main.showReference = true;
 
 		        } else if (evt.getActionCommand().equalsIgnoreCase("CancelSelection")) {
-	            	((JCheckBox) workspace.menu.getMenu(2).getMenuComponents()[0]).setSelected(false);
+	            	workspace.menu.findCheckBox("Reference").setSelected(false);
 		        }
 			}
 		});

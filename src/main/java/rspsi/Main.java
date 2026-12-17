@@ -17,8 +17,6 @@ import rspsi.client.*;
 import rspsi.client.graphics.Sprite;
 import com.jagex.cache.Archive;
 import rspsi.gui.Menu;
-import rspsi.gui.ProcessManager;
-import rspsi.gui.WindowManager;
 import rspsi.gui.Workspace;
 import rspsi.io.FileOperations;
 
@@ -28,9 +26,6 @@ import rspsi.io.FileOperations;
  */
 public class Main {
 
-	private boolean shouldOpenJar() {
-		return WindowManager.isRefreshButtonClicked(); // Return true if the refresh button was clicked
-	}
 	public static JFrame frame;
     public static Workspace workspace;
 	public static Main instance2;
@@ -57,8 +52,7 @@ public class Main {
     }
 
     public static void main(String[] args) {
-		instance2 = new Main(); // Create an instance of Main
-instance2.reopenWindow();
+		instance2 = new Main();
 
 	}
 
@@ -92,39 +86,6 @@ instance2.reopenWindow();
 
 		updateRegion(region);
 		workspace.getTree().updateTree(0);
-	}
-	public void closeWindow() {
-		// Your close window logic here
-		// For example:
-		if (workspace != null && workspace.getFrame() != null) {
-			workspace.getFrame().dispose(); // Close the window
-		}
-	}
-
-
-	public static void reopenWindow() {
-		if (instance2 != null && instance2.shouldOpenJar()) {
-			try {
-				// Launch scape-editor.jar using ProcessBuilder
-				ProcessBuilder pb = new ProcessBuilder(ProcessManager.javaExecutable(), "-jar", "BenjarRSPSi.main.jar");
-				pb.directory(new File("./")); // Set the correct directory path
-				pb.start();
-				System.out.println("scape-editor.jar opened successfully.");
-
-				// Reset the flag after opening the jar file
-				WindowManager.setRefreshButtonClicked(false);
-				System.out.println("Refresh button state reset to: " + WindowManager.isRefreshButtonClicked());
-
-				// Now, terminate all Java subprocesses except the main process
-				killSecondJavaProcess();
-			} catch (IOException ex) {
-				ex.printStackTrace();
-			}
-		}
-	}
-
-	private static void killSecondJavaProcess() {
-		ProcessManager.restartApplication();
 	}
 
 
