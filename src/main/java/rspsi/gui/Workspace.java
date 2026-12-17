@@ -33,6 +33,7 @@ import client.Game;
 import client.IfType;
 import client.Image24;
 import client.Signlink;
+import rspsi.Backups;
 import rspsi.Document;
 import rspsi.Editor;
 import rspsi.History;
@@ -331,11 +332,32 @@ public class Workspace extends Game {
         }
         toolBar.sync();
         menuBar.sync();
+        layerTree.repaint(); // its "*" for unsaved edits
+        if (Editor.active() != null) {
+            Backups.onChange(); // Tools > Backup Modifications, after every change
+        }
     }
 
     private void updateWindowTitle() {
         Document active = Editor.active();
         window.setTitle((active == null) ? TITLE : TITLE + " - " + (active.dirty ? "* " : "") + active.title());
+    }
+
+    /** Notes where the Scene is scrolled to, for when the document's tab is chosen again. */
+    public void rememberSceneScroll(Document document) {
+        document.sceneScroll = scene.getViewport().getViewPosition();
+    }
+
+    /** Scrolls the Scene back to where it was when the document's tab was last left. */
+    public void restoreSceneScroll(Document document) {
+        Point saved = document.sceneScroll;
+        SwingUtilities.invokeLater(() -> {
+            JViewport viewport = scene.getViewport();
+            Dimension view = viewport.getViewSize();
+            Dimension extent = viewport.getExtentSize();
+            viewport.setViewPosition(new Point(Math.clamp(saved.x, 0, Math.max(0, view.width - extent.width)),
+                Math.clamp(saved.y, 0, Math.max(0, view.height - extent.height))));
+        });
     }
 
     /** The Scene's zoom (1, 2 or 3). */
@@ -475,6 +497,10 @@ public class Workspace extends Game {
             reference.draw(x, y, REFERENCE_ALPHA);
         }
 
+        if (preview) {
+            return; // Preview shows the interface as a player sees it
+        }
+
         SceneLayout layout = SceneLayout.of(document, this::isShownInScene);
         // Layout positions are on the game screen; this drawing area starts where the interface does.
         int dx = x - layout.root().bounds().x;
@@ -597,9 +623,14 @@ public class Workspace extends Game {
         return isShownInScene(iface);
     }
 
+    /** Whether a component is drawn: not hidden (with its eye) in any interface on the game screen. */
     private boolean isShownInScene(IfType iface) {
-        Document document = Editor.active();
-        return (document == null) || !document.hidden.contains(iface.id);
+        for (Document document : Editor.displayed()) {
+            if (document.hidden.contains(iface.id)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Redraws every interface area. */

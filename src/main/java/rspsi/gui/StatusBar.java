@@ -2,6 +2,7 @@ package rspsi.gui;
 
 import java.awt.BorderLayout;
 import java.awt.Point;
+import java.awt.Rectangle;
 import java.util.List;
 
 import javax.swing.BorderFactory;
@@ -14,7 +15,6 @@ import rspsi.Document;
 import rspsi.Editor;
 import rspsi.History;
 import rspsi.IfTypeBean;
-import rspsi.Region;
 import rspsi.SceneLayout;
 import rspsi.Selected;
 
@@ -50,7 +50,7 @@ public class StatusBar extends JPanel {
         Document document = Editor.active();
         selection.setText((document == null) ? "No interface open. File > Load > From Cache, or File > New." : describe(document));
 
-        Point point = (document == null) ? null : mouseInInterface(document.region);
+        Point point = (document == null) ? null : mouseInInterface();
         SceneLayout.Placed hovered = workspace.getHovered();
         mouse.setText(((point == null) ? "" : "mouse " + point.x + ", " + point.y)
             + ((hovered == null) ? "" : "  over " + IfTypeBean.typeName(hovered.selected().component().type)
@@ -79,22 +79,16 @@ public class StatusBar extends JPanel {
 
     /**
      * The mouse position relative to the open interface's top-left corner, or null if the mouse
-     * is not over the game. The client draws each region at a fixed place on its screen.
+     * is not over the game.
      */
-    private Point mouseInInterface(Region region) {
+    private Point mouseInInterface() {
         Point scene = workspace.scenePoint;
-        if (scene == null) {
+        SceneLayout layout = (scene == null) ? null : workspace.sceneLayout();
+        if (layout == null) {
             return null;
         }
-        int x = scene.x;
-        int y = scene.y;
-        Point origin = switch (region) {
-            case VIEWPORT -> new Point(4, 4);
-            case SIDEBAR -> new Point(553, 205);
-            case CHAT -> new Point(17, 357);
-            case FULLSCREEN -> new Point(0, 10);
-        };
-        return new Point(x - origin.x, y - origin.y);
+        Rectangle origin = layout.root().bounds();
+        return new Point(scene.x - origin.x, scene.y - origin.y);
     }
 
 }

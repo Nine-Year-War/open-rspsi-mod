@@ -33,12 +33,15 @@ and runs on JDK 27; if it isn't installed, Gradle downloads it automatically.
 * **Hierarchy** (left): every open interface and its layers. Selecting layers selects them for
   editing; selecting in another interface switches to it.
   * The **eye** beside a layer hides or shows it in the Scene (editor-only: not saved).
-  * **Drag** layers to reorder them, or onto a container to move them into it (they keep their
-    place on screen).
+  * **Drag** layers to reorder them (a blue line shows where they will go), or onto a
+    container's row to move them into it (they keep their place on screen). Escape cancels.
   * The **search box** (Cmd/Ctrl+F) finds layers by ID, type, text or image name; Enter finds
     the next one.
 * **Scene** (middle): the game screen showing the active interface, with a tab per open
-  interface above it (close with the x or Cmd/Ctrl+W; "*" marks unsaved changes).
+  interface above it (close with the x or Cmd/Ctrl+W; "*" marks unsaved changes). Right-click
+  a tab for **Keep Shown**, which leaves that interface on screen in its region while you edit
+  others (a bank on Screen with an inventory interface on Inventory, say: click either to edit
+  it), and Close / Close Others.
   * **Hover** outlines the component under the mouse in blue (named in the status bar).
   * **Click** selects the topmost component; on empty space, the interface itself.
     **Shift- or Cmd/Ctrl-click** adds or removes; **Alt-click** cycles through everything

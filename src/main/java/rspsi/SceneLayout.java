@@ -36,22 +36,47 @@ public final class SceneLayout {
     }
 
     /** The whole interface (its own bounds), as drawn. */
-    private final Placed root;
+    private Placed root;
     /** Every component inside it, in drawing order. */
     private final List<Placed> placed = new ArrayList<>();
+    /** The document's interface, and the predicate for what is drawn. */
+    private final IfType target;
+    private final Predicate<IfType> shown;
 
-    private SceneLayout(IfType topParent, Region region, Predicate<IfType> shown) {
+    /**
+     * Lays out an interface shown in a region. The region shows the interface's top-level parent
+     * ({@link IfType#parentID}), so an interface that is a container inside another one is found
+     * where that parent draws it.
+     */
+    private SceneLayout(IfType target, Region region, Predicate<IfType> shown) {
+        this.target = target;
+        this.shown = shown;
         Rectangle area = area(region);
-        int width = topParent.width;
-        int height = topParent.height;
+        IfType top = Interfaces.get(target.parentID);
+        if ((top == null) || (top.type != IfType.TYPE_PARENT)) {
+            top = target;
+        }
+        int width = top.width;
+        int height = top.height;
         if ((region == Region.FULLSCREEN) && (width == 512) && (height == 334)) {
             // Drawn stretched over the whole game screen (see Workspace.drawFullscreenInterface).
             width = 765;
             height = 503;
         }
-        Rectangle rootBounds = new Rectangle(area.x, area.y, width, height);
-        root = new Placed(Selected.whole(topParent), rootBounds, rootBounds.intersection(area), -1);
-        place(topParent, area.x, area.y, 0, area, -1, shown);
+        Rectangle topBounds = new Rectangle(area.x, area.y, width, height);
+        if (top == target) {
+            root = new Placed(Selected.whole(target), topBounds, topBounds.intersection(area), -1);
+            place(target, area.x, area.y, 0, area, -1, true);
+            return;
+        }
+        place(top, area.x, area.y, 0, area, -1, false);
+        if (root == null) {
+            // Not inside its parent after all: lay it out on its own, as before.
+            root = new Placed(Selected.whole(target), new Rectangle(area.x, area.y, target.width, target.height),
+                new Rectangle(area.x, area.y, target.width, target.height).intersection(area), -1);
+            placed.clear();
+            place(target, area.x, area.y, 0, area, -1, true);
+        }
     }
 
     /** Lays out a document's interface as it is now. */
@@ -72,7 +97,11 @@ public final class SceneLayout {
         };
     }
 
-    private void place(IfType parent, int px, int py, int scrollY, Rectangle clip, int parentLayer, Predicate<IfType> shown) {
+    /**
+     * Places a container's layers (and theirs), as the client draws them. Only those inside the
+     * document's interface are recorded; outside it, the walk only looks for where it is drawn.
+     */
+    private void place(IfType parent, int px, int py, int scrollY, Rectangle clip, int parentLayer, boolean record) {
         if ((parent.type != IfType.TYPE_PARENT) || (parent.childID == null)) {
             return;
         }
@@ -87,12 +116,23 @@ public final class SceneLayout {
             int y = (py + parent.childY[layer]) - scrollY + child.y;
             Rectangle bounds = new Rectangle(x, y, child.width, child.height);
             Rectangle visible = bounds.intersection(inside);
-            placed.add(new Placed(new Selected(child, parent, layer, parentLayer), bounds,
-                visible.isEmpty() ? new Rectangle() : visible, placed.size()));
-
-            if ((child.type == IfType.TYPE_PARENT) && !child.hide) {
-                int scroll = Math.max(0, Math.min(child.scrollPosition, child.scrollableHeight - child.height));
-                place(child, x, y, scroll, inside, layer, shown);
+            if (visible.isEmpty()) {
+                visible = new Rectangle();
+            }
+            boolean opens = (child.type == IfType.TYPE_PARENT) && !child.hide;
+            int scroll = Math.max(0, Math.min(child.scrollPosition, child.scrollableHeight - child.height));
+            if (record) {
+                placed.add(new Placed(new Selected(child, parent, layer, parentLayer), bounds, visible, placed.size()));
+                if (opens) {
+                    place(child, x, y, scroll, inside, layer, true);
+                }
+            } else if ((child == target) && (root == null)) {
+                root = new Placed(Selected.whole(target), bounds, visible, -1);
+                if (opens) {
+                    place(child, x, y, scroll, inside, -1, true);
+                }
+            } else if (opens && (root == null)) {
+                place(child, x, y, scroll, inside, layer, false);
             }
         }
     }

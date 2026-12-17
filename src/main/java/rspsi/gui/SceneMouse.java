@@ -27,7 +27,8 @@ import rspsi.Selected;
  * innermost container if there is only that; on empty space, the interface itself;</li>
  * <li>Shift- or Cmd/Ctrl-click adds or removes a component;</li>
  * <li>Alt-click cycles through everything under the mouse, topmost first;</li>
- * <li>dragging draws a selection box, selecting what is wholly inside it (Shift adds).</li>
+ * <li>dragging draws a selection box, selecting what is wholly inside it (Shift adds);</li>
+ * <li>a click on another interface kept shown beside the active one switches to it.</li>
  * </ul>
  */
 final class SceneMouse extends MouseAdapter {
@@ -122,6 +123,18 @@ final class SceneMouse extends MouseAdapter {
 
     private void click(Point point, boolean add, boolean cycle) {
         SceneLayout layout = layout();
+        if (!layout.root().visible().contains(point)) {
+            // On another interface kept shown beside this one: switch to it.
+            for (Document other : Editor.shownWith(Editor.active())) {
+                SceneLayout otherLayout = SceneLayout.of(other, iface -> !other.hidden.contains(iface.id));
+                if (otherLayout.root().visible().contains(point)) {
+                    Editor.activate(other);
+                    layout = layout();
+                    add = false;
+                    break;
+                }
+            }
+        }
         Document document = Editor.active();
 
         if (cycle) {

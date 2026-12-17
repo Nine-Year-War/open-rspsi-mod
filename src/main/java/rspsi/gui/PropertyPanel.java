@@ -8,6 +8,7 @@ import java.util.List;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 
 import com.l2fprod.common.propertysheet.Property;
 import com.l2fprod.common.propertysheet.PropertyRendererRegistry;
@@ -171,6 +172,10 @@ public class PropertyPanel extends JPanel {
             workspace.updateInterfaces();
             if (name.equals("type") || name.equals("x") || name.equals("y")) {
                 workspace.layerTree.update(); // the tree shows types and positions
+            }
+            if (name.equals("type")) {
+                // Another type has other properties: show its own (once the sheet has finished this event).
+                SwingUtilities.invokeLater(this::update);
             }
         } catch (RuntimeException e) {
             Log.error("Could not set " + property.getName() + " of interface " + target.component().id, e);

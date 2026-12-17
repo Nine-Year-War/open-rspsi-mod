@@ -22,6 +22,8 @@ public final class Editor {
 
     private static final List<Document> documents = new ArrayList<>();
     private static volatile Document active;
+    /** The documents on the game screen now: the active one and any kept shown with it. */
+    private static volatile List<Document> displayed = List.of();
 
     /** The region new documents open in: the last one chosen. */
     private static Region defaultRegion = Region.VIEWPORT;
@@ -107,13 +109,15 @@ public final class Editor {
 
     /** Makes a document the active one, showing its interface in its region. */
     public static void activate(Document document) {
-        active = document;
-        if (document != null) {
-            show(document.region);
-        } else {
-            workspace.clearAllInterfaces();
+        if ((active != null) && (active != document)) {
+            workspace.rememberSceneScroll(active);
         }
+        active = document;
+        display();
         workspace.documentsChanged();
+        if (document != null) {
+            workspace.restoreSceneScroll(document);
+        }
     }
 
     /** Closes a document, activating its neighbour. */
@@ -192,42 +196,90 @@ public final class Editor {
     }
 
     /**
-     * Shows the active interface in a region of the game screen, closing whatever else was open.
-     * For the Fullscreen region, asks for an optional interface to show over it.
+     * Moves the active interface to another region of the game screen (the toolbar's Region list,
+     * View > Set Region). For the Fullscreen region, asks for an optional interface to show over
+     * it, which the document remembers.
      */
     public static void show(Region newRegion) {
         Document document = active;
         defaultRegion = newRegion;
-        workspace.clearAllInterfaces();
         if (document == null) {
             return;
         }
         document.region = newRegion;
-        IfType topParent = document.root;
-
-        switch (newRegion) {
-            case VIEWPORT -> workspace.viewportInterfaceID = topParent.parentID;
-            case SIDEBAR -> workspace.sidebarInterfaceID = topParent.parentID;
-            case CHAT -> workspace.chatInterfaceID = topParent.parentID;
-            case FULLSCREEN -> {
-                String[] input = workspace.promptForNumbers("Set Region",
-                    new String[]{"Set Overlay Interface: (not needed)"}, Workspace.RELATIVE);
-
-                if (input != null) {
-                    IfType overlay = Interfaces.get(Integer.parseInt(input[0]));
-                    if (overlay == null) {
-                        workspace.showMessage("Overlay Interface is null, cannot load.");
-                    } else {
-                        if (overlay.type != IfType.TYPE_PARENT) {
-                            workspace.showMessage("Must load a parent/container.\nLoaded parent of " + overlay.parentID + ".");
-                        }
-                        workspace.viewportInterfaceID = overlay.parentID;
+        document.overlayID = -1;
+        if (newRegion == Region.FULLSCREEN) {
+            String[] input = workspace.promptForNumbers("Set Region",
+                new String[]{"Set Overlay Interface: (not needed)"}, Workspace.RELATIVE);
+            if (input != null) {
+                IfType overlay = Interfaces.get(Integer.parseInt(input[0]));
+                if (overlay == null) {
+                    workspace.showMessage("Overlay Interface is null, cannot load.");
+                } else {
+                    if (overlay.type != IfType.TYPE_PARENT) {
+                        workspace.showMessage("Must load a parent/container.\nLoaded parent of " + overlay.parentID + ".");
                     }
+                    document.overlayID = overlay.parentID;
                 }
-                workspace.fullscreenInterfaceID = topParent.parentID;
             }
         }
+        display();
+    }
+
+    /**
+     * Puts the active interface on the game screen in its region, along with any other open
+     * interfaces kept shown ({@link Document#keepShown}) in other regions, as the game would show
+     * a bank with the inventory beside it. The active one wins a region two want. Fullscreen
+     * covers the whole screen, so it is shown alone (with its overlay).
+     */
+    public static void display() {
+        workspace.clearAllInterfaces();
+        Document document = active;
+        if (document == null) {
+            displayed = List.of();
+            return;
+        }
+        List<Document> others = shownWith(document);
+        for (Document other : others) {
+            put(other.region, other.root.parentID);
+        }
+        put(document.region, document.root.parentID);
+        List<Document> all = new ArrayList<>(others);
+        all.add(document);
+        displayed = List.copyOf(all);
+        if ((document.region == Region.FULLSCREEN) && (document.overlayID != -1)) {
+            workspace.viewportInterfaceID = document.overlayID;
+        }
         workspace.updateInterfaces();
+    }
+
+    /** The documents on the game screen now (see {@link #display}); safe to read from the game loop. */
+    public static List<Document> displayed() {
+        return displayed;
+    }
+
+    /** The other documents shown along with one: those kept shown, in other regions than it. */
+    public static List<Document> shownWith(Document document) {
+        List<Document> shown = new ArrayList<>();
+        if ((document == null) || (document.region == Region.FULLSCREEN)) {
+            return shown;
+        }
+        for (Document other : documents) {
+            if ((other != document) && other.keepShown && (other.region != Region.FULLSCREEN)
+                && (other.region != document.region)) {
+                shown.add(other);
+            }
+        }
+        return shown;
+    }
+
+    private static void put(Region region, int id) {
+        switch (region) {
+            case VIEWPORT -> workspace.viewportInterfaceID = id;
+            case SIDEBAR -> workspace.sidebarInterfaceID = id;
+            case CHAT -> workspace.chatInterfaceID = id;
+            case FULLSCREEN -> workspace.fullscreenInterfaceID = id;
+        }
     }
 
 }

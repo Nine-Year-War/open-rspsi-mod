@@ -36,9 +36,9 @@ public class IfTypeBean {
     private static final Set<?>[] TYPE_PROPERTIES = {
         Set.of("scrollableHeight", "hide"),
         Set.of(),
-        Set.of("inventorySlotObjID", "inventorySlotObjCount", "inventoryInteractable", "inventoryDraggable",
+        Set.of("inventoryInteractable", "inventoryDraggable",
             "inventoryUsable", "inventoryMoveReplaces", "inventoryMarginX", "inventoryMarginY",
-            "inventorySlotOffsetX", "inventorySlotOffsetY", "inventorySlotImage", "inventoryOptions",
+            "inventorySlotImages", "inventoryOption1", "inventoryOption2", "inventoryOption3", "inventoryOption4", "inventoryOption5",
             "spellAction", "spellName", "spellFlags"),
         Set.of("fill", "color", "activeColor", "hoverColor", "activeHoverColor"),
         Set.of("text", "activeText", "center", "shadow", "fontID", "color", "activeColor", "hoverColor",
@@ -46,8 +46,8 @@ public class IfTypeBean {
         Set.of("imageName", "imageIndex", "activeImageName", "activeImageIndex"),
         Set.of("modelType", "modelID", "activeModelType", "activeModelID", "seqID", "activeSeqID",
             "modelZoom", "modelPitch", "modelYaw"),
-        Set.of("inventorySlotObjID", "inventorySlotObjCount", "inventoryInteractable", "center", "shadow",
-            "color", "inventoryMarginX", "inventoryMarginY", "inventoryOptions"),
+        Set.of("inventoryInteractable", "center", "shadow",
+            "color", "inventoryMarginX", "inventoryMarginY", "inventoryOption1", "inventoryOption2", "inventoryOption3", "inventoryOption4", "inventoryOption5"),
         Set.of("tooltip"),
     };
 
@@ -62,10 +62,10 @@ public class IfTypeBean {
             "imageName", "imageIndex", "activeImageName", "activeImageIndex",
             "modelType", "modelID", "activeModelType", "activeModelID", "seqID", "activeSeqID",
             "modelZoom", "modelPitch", "modelYaw",
-            "inventoryMarginX", "inventoryMarginY", "inventorySlotOffsetX", "inventorySlotOffsetY", "inventorySlotImage"));
+            "inventoryMarginX", "inventoryMarginY", "inventorySlotImages"));
         SECTIONS.put("Behaviour", List.of("optionType", "option", "delegateHover", "hide",
-            "inventorySlotObjID", "inventorySlotObjCount", "inventoryInteractable", "inventoryDraggable",
-            "inventoryUsable", "inventoryMoveReplaces", "inventoryOptions", "spellAction", "spellName", "spellFlags"));
+            "inventoryInteractable", "inventoryDraggable", "inventoryUsable", "inventoryMoveReplaces",
+            "inventoryOption1", "inventoryOption2", "inventoryOption3", "inventoryOption4", "inventoryOption5", "spellAction", "spellName", "spellFlags"));
     }
 
     private final IfType iface;
@@ -180,8 +180,10 @@ public class IfTypeBean {
         return iface.type;
     }
 
+    /** Changes the type, giving the interface what the new type needs (see {@link Interfaces#fillForType}). */
     public void setType(int type) {
         iface.type = type;
+        Interfaces.fillForType(iface);
     }
 
     public int getOptionType() {
@@ -382,6 +384,83 @@ public class IfTypeBean {
 
     public void setInventorySlotOffsetY(int[] inventorySlotOffsetY) {
         iface.inventorySlotOffsetY = inventorySlotOffsetY;
+    }
+
+    /**
+     * The inventory's slot background images, read-only, as "slot: name,index at x,y" for each
+     * slot that has one (the slots' contents are the game's, not part of the interface).
+     */
+    public String getInventorySlotImages() {
+        if (iface.inventorySlotImageName == null) {
+            return "";
+        }
+        StringBuilder text = new StringBuilder();
+        for (int slot = 0; slot < iface.inventorySlotImageName.length; slot++) {
+            if ((iface.inventorySlotImage != null) && (iface.inventorySlotImage[slot] != null)) {
+                if (!text.isEmpty()) {
+                    text.append("; ");
+                }
+                text.append(slot).append(": ").append(iface.inventorySlotImageName[slot]).append(',')
+                    .append(iface.inventorySlotImageIndex[slot]).append(" at ")
+                    .append(iface.inventorySlotOffsetX[slot]).append(',').append(iface.inventorySlotOffsetY[slot]);
+            }
+        }
+        return text.isEmpty() ? "none" : text.toString();
+    }
+
+    /* The five right-click options of an inventory's items, one property each. */
+
+    public String getInventoryOption1() {
+        return inventoryOption(0);
+    }
+
+    public void setInventoryOption1(String option) {
+        setInventoryOption(0, option);
+    }
+
+    public String getInventoryOption2() {
+        return inventoryOption(1);
+    }
+
+    public void setInventoryOption2(String option) {
+        setInventoryOption(1, option);
+    }
+
+    public String getInventoryOption3() {
+        return inventoryOption(2);
+    }
+
+    public void setInventoryOption3(String option) {
+        setInventoryOption(2, option);
+    }
+
+    public String getInventoryOption4() {
+        return inventoryOption(3);
+    }
+
+    public void setInventoryOption4(String option) {
+        setInventoryOption(3, option);
+    }
+
+    public String getInventoryOption5() {
+        return inventoryOption(4);
+    }
+
+    public void setInventoryOption5(String option) {
+        setInventoryOption(4, option);
+    }
+
+    private String inventoryOption(int index) {
+        String[] options = iface.inventoryOptions;
+        return ((options == null) || (options[index] == null)) ? "" : options[index];
+    }
+
+    /** Sets one option; an empty one is none (as the cache stores it). */
+    private void setInventoryOption(int index, String option) {
+        if (iface.inventoryOptions == null) {
+            iface.inventoryOptions = new String[5];
+        }
+        iface.inventoryOptions[index] = ((option == null) || option.isBlank()) ? null : option;
     }
 
     public Image24[] getInventorySlotImage() {

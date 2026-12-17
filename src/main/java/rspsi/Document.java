@@ -27,6 +27,18 @@ public final class Document {
      */
     public volatile List<Selected> selection;
 
+    /** In the Fullscreen region, the interface shown over it (chosen with the region), or -1. */
+    public volatile int overlayID = -1;
+
+    /**
+     * Whether it stays on the game screen, in its region, while another interface is active (its
+     * tab's "Keep Shown"), so interfaces the game shows together can be edited together.
+     */
+    public volatile boolean keepShown;
+
+    /** Where the Scene was scrolled to when another tab was last chosen (when zoomed in). */
+    public java.awt.Point sceneScroll = new java.awt.Point();
+
     /** Whether it has been edited since it was opened or last saved. */
     public boolean dirty;
 

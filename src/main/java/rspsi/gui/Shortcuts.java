@@ -7,6 +7,7 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 
 import javax.swing.SwingUtilities;
+import javax.swing.text.JTextComponent;
 
 import rspsi.Editor;
 import rspsi.History;
@@ -17,7 +18,7 @@ import rspsi.History;
  * handling them here means a shortcut never runs twice.
  *
  * <ul>
- * <li>Cmd/Ctrl+Z undo; Shift+Cmd/Ctrl+Z and Ctrl+Y redo</li>
+ * <li>Cmd/Ctrl+Z undo; Shift+Cmd/Ctrl+Z and Ctrl+Y redo (except while typing in a text field)</li>
  * <li>Cmd/Ctrl+W close the active interface</li>
  * <li>Cmd/Ctrl+1, 2, 3 zoom</li>
  * <li>Cmd/Ctrl+P Preview on or off</li>
@@ -52,6 +53,10 @@ public final class Shortcuts implements KeyEventDispatcher {
         }
 
         boolean shift = (event.getModifiersEx() & InputEvent.SHIFT_DOWN_MASK) != 0;
+        boolean typing = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner() instanceof JTextComponent;
+        if (typing && ((event.getKeyCode() == KeyEvent.VK_Z) || (event.getKeyCode() == KeyEvent.VK_Y))) {
+            return true; // not the interface's undo while typing (nor Edit > Undo's shortcut)
+        }
         switch (event.getKeyCode()) {
             case KeyEvent.VK_Z -> {
                 if (shift) {

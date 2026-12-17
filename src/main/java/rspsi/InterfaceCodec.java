@@ -254,8 +254,8 @@ public final class InterfaceCodec {
             out.write8(iface.shadow ? 1 : 0);
         }
         if (iface.type == IfType.TYPE_TEXT) {
-            out.writeString(iface.text);
-            out.writeString(iface.activeText);
+            writeText(out, iface.text);
+            writeText(out, iface.activeText);
         }
         if ((iface.type == IfType.TYPE_UNUSED) || (iface.type == IfType.TYPE_RECT) || (iface.type == IfType.TYPE_TEXT)) {
             out.write32(iface.color);
@@ -290,18 +290,18 @@ public final class InterfaceCodec {
         }
 
         if ((iface.optionType == IfType.OPTION_TYPE_SPELL) || (iface.type == IfType.TYPE_INVENTORY)) {
-            out.writeString(iface.spellAction);
-            out.writeString(iface.spellName);
+            writeText(out, iface.spellAction);
+            writeText(out, iface.spellName);
             out.write16(iface.spellFlags);
         }
 
         if (iface.type == 8) {
-            out.writeString(iface.tooltip);
+            writeText(out, iface.tooltip);
         }
 
         if ((iface.optionType == IfType.OPTION_TYPE_STANDARD) || (iface.optionType == IfType.OPTION_TYPE_TOGGLE)
             || (iface.optionType == IfType.OPTION_TYPE_SELECT) || (iface.optionType == IfType.OPTION_TYPE_CONTINUE)) {
-            out.writeString(iface.option);
+            writeText(out, iface.option);
         }
     }
 
@@ -312,6 +312,14 @@ public final class InterfaceCodec {
         } else {
             out.writeString("");
         }
+    }
+
+    /**
+     * Writes a string, or an empty one if it has none (one the editor has not set yet, such as a
+     * text's after its type is changed), which reads back as the client's default.
+     */
+    private static void writeText(Buffer out, String value) {
+        out.writeString((value != null) ? value : "");
     }
 
     private static void writeOptions(Buffer out, String[] options) {

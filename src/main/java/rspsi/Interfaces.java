@@ -200,6 +200,72 @@ public final class Interfaces {
         }
     }
 
+    /**
+     * Gives an interface what its type needs and it lacks (a container's child lists, an
+     * inventory's slots and options, a text's font), as loading it from the cache would, so it
+     * can be drawn and saved after its type is changed. What it already has is kept.
+     */
+    public static void fillForType(IfType iface) {
+        synchronized (LOCK) {
+            switch (iface.type) {
+                case IfType.TYPE_PARENT -> {
+                    if ((iface.childID == null) || (iface.childX == null) || (iface.childY == null)) {
+                        setChildren(iface, new int[0], new int[0], new int[0]);
+                    }
+                }
+                case IfType.TYPE_INVENTORY -> {
+                    fillSlots(iface);
+                    if (iface.inventorySlotImage == null) {
+                        iface.inventorySlotOffsetX = new int[20];
+                        iface.inventorySlotOffsetY = new int[20];
+                        iface.inventorySlotImage = new Image24[20];
+                        iface.inventorySlotImageName = new String[20];
+                        iface.inventorySlotImageIndex = new int[20];
+                    }
+                    if (iface.spellAction == null) {
+                        iface.spellAction = "";
+                    }
+                    if (iface.spellName == null) {
+                        iface.spellName = "";
+                    }
+                }
+                case IfType.TYPE_TEXT -> {
+                    fillFont(iface);
+                    if (iface.text == null) {
+                        iface.text = "";
+                    }
+                    if (iface.activeText == null) {
+                        iface.activeText = "";
+                    }
+                }
+                case IfType.TYPE_INVENTORY_TEXT -> {
+                    fillSlots(iface);
+                    fillFont(iface);
+                }
+                default -> {
+                }
+            }
+        }
+    }
+
+    private static void fillSlots(IfType iface) {
+        int slots = Math.max(0, iface.width * iface.height);
+        if ((iface.inventorySlotObjID == null) || (iface.inventorySlotObjID.length < slots)) {
+            iface.inventorySlotObjID = new int[slots];
+            iface.inventorySlotObjCount = new int[slots];
+        }
+        if (iface.inventoryOptions == null) {
+            iface.inventoryOptions = new String[5];
+        }
+    }
+
+    private static void fillFont(IfType iface) {
+        if ((iface.font == null) && (Media.fonts != null) && (Media.fonts.length > 0)) {
+            iface.fontID = Math.clamp(iface.fontID, 0, Media.fonts.length - 1);
+            iface.font = Media.fonts[iface.fontID];
+        }
+    }
+
     /** Creates a new object of a type with the editor's defaults (Interface > Insert > New Object). */
     public static void createDefault(int id, int type) {
         switch (type) {
