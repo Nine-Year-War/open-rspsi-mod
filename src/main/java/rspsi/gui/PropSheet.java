@@ -6,9 +6,10 @@ import java.beans.*;
 import javax.swing.JScrollPane;
 import javax.swing.tree.TreePath;
 
+import rspsi.InterfaceBean;
 import rspsi.Main;
 import rspsi.RSInterfaceConstants;
-import rspsi.client.Interface;
+import client.IfType;
 
 import com.l2fprod.common.propertysheet.*;
 
@@ -47,12 +48,12 @@ public class PropSheet extends JScrollPane implements PropertyChangeListener {
 	        }
 	        if (Main.editing != null && Main.editing[0] != null) {
         		setVisible(true);
-		        BeanInfo beanInfo = Introspector.getBeanInfo(Interface.class);
+		        BeanInfo beanInfo = Introspector.getBeanInfo(InterfaceBean.class);
 		        propsheet.setBeanInfo(beanInfo);
 		
 				Property[] properties = propsheet.getProperties();
 				for (Property property : properties)
-						property.readFromObject(Main.editing[0]);
+						property.readFromObject(new InterfaceBean(Main.editing[0]));
 		
 				propsheet.setProperties(properties);
 				filterEditableProperties(properties);
@@ -106,7 +107,7 @@ public class PropSheet extends JScrollPane implements PropertyChangeListener {
 //				System.out.println(rot);
 			}
 
-			property.writeToObject(Interface.interfaceCache[Main.editingID[0]]);
+			property.writeToObject(new InterfaceBean(IfType.instances[Main.editingID[0]]));
 			workspace.updateInterfaces();
 		} catch (Exception e) {
 			e.printStackTrace();

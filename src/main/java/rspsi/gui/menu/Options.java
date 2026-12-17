@@ -8,7 +8,7 @@ import javax.swing.*;
 
 import rspsi.Main;
 import rspsi.Rspsi;
-import rspsi.client.stream.Stream;
+import client.Buffer;
 import rspsi.gui.FileChooser;
 import rspsi.io.FileOperations;
 

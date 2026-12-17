@@ -2,16 +2,35 @@ package rspsi.gui;
 
 import java.awt.*;
 import java.awt.event.*;
-import java.net.URI;
-import java.net.URL;
+import java.io.IOException;
+import java.util.Arrays;
 
 import javax.swing.*;
 
+import client.Draw2D;
+import client.Draw3D;
+import client.DrawArea;
+import client.Game;
+import client.IfType;
+import client.Signlink;
+import rspsi.Main;
+import rspsi.Rspsi;
 import rspsi.SplashScreen;
-import rspsi.client.*;
-import rspsi.client.sign.signlink;
 
-public class Workspace extends client implements ActionListener {
+/**
+ * The editor window. It is also the game client (running offline from the editor's cache), whose
+ * screen shows the interfaces being edited.
+ */
+public class Workspace extends Game implements ActionListener {
+
+	/** Where the editor's cache lives, relative to the working directory. */
+	public static final String CACHE_DIR = ".file_store/.cache/";
+
+	/** The game image size. */
+	private static final int GAME_WIDTH = 765, GAME_HEIGHT = 503;
+
+	/** Colour of the outline around the selected objects (View > Outline). */
+	private static final int OUTLINE_COLOR = 0xeeeeee;
 
 	public Menu menu = new Menu(this);
 	public PropSheet propSheet = new PropSheet(this);
@@ -20,17 +39,13 @@ public class Workspace extends client implements ActionListener {
 	public Magnifier magnifier = new Magnifier(this);
 	public ValuesEditor valuesEditor = new ValuesEditor(this);
 
-    public URL getDocumentBase() {
-        return getCodeBase();
-    }
- 
-    public URL getCodeBase() {
-        try {
-            return URI.create("http://127.0.0.1/cache").toURL();
-        } catch (Exception e) {
-            return super.getCodeBase();
-        }
-    }
+	/**
+	 * The interface shown over the whole game screen (the Fullscreen region), or -1. The client
+	 * has no such region, so the editor draws it (see {@link #draw}).
+	 */
+	public volatile int fullscreenInterfaceID = -1;
+	private DrawArea areaFullscreen;
+	private int[] fullscreenLineOffsets;
 
     public static void main(String[] args) {
         new Workspace();
@@ -50,13 +65,15 @@ public class Workspace extends client implements ActionListener {
     public void initUI() {
         try {
             UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-            setPreferredSize(new Dimension(765, 503));
-            signlink.startpriv(java.net.InetAddress.getLocalHost());
-            signlink.mainapp = this;
+
+            // The client runs offline, reading everything from the editor's own cache.
+            Signlink.cacheDirectory = CACHE_DIR;
+            Game.offline = true;
+            Game.setDefaults();
+            Signlink.startpriv();
 
             clientPanel = new JPanel(new BorderLayout());
-            clientPanel.setPreferredSize(new Dimension(765, 503));
-//            clientPanel.setPreferredSize(new Dimension(519, 341));
+            clientPanel.setPreferredSize(new Dimension(GAME_WIDTH, GAME_HEIGHT));
             clientPanel.add(this, BorderLayout.CENTER);
 
             JPanel westPanel = new JPanel(new BorderLayout());
@@ -65,29 +82,156 @@ public class Workspace extends client implements ActionListener {
             westPanel.add(valuesEditor.getEditorPane(), BorderLayout.EAST);
 
             JPanel eastPanel = new JPanel(new BorderLayout());
-            eastPanel.setPreferredSize(new Dimension(265, 503));
+            eastPanel.setPreferredSize(new Dimension(265, GAME_HEIGHT));
             eastPanel.add(menu.getMenuBar(), BorderLayout.NORTH);
             eastPanel.add(tree.getTreePane(), BorderLayout.CENTER);
             eastPanel.add(propSheet.getPropPane(), BorderLayout.SOUTH);
 
-            frame = new JFrame(frameTitle);
-            frame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
-        	frame.setIconImage(splashScreen.getIconImage());
-            frame.setMinimumSize(new Dimension(800, 380));
-            frame.setResizable(true);
+            editorFrame = new JFrame(frameTitle);
+            editorFrame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+            editorFrame.setIconImage(splashScreen.getIconImage());
+            editorFrame.setMinimumSize(new Dimension(800, 380));
+            editorFrame.setResizable(true);
 
-            frame.setLayout(new BorderLayout());
-            frame.getContentPane().add(westPanel, BorderLayout.LINE_START);
-            frame.getContentPane().add(eastPanel, BorderLayout.CENTER);
+            editorFrame.setLayout(new BorderLayout());
+            editorFrame.getContentPane().add(westPanel, BorderLayout.LINE_START);
+            editorFrame.getContentPane().add(eastPanel, BorderLayout.CENTER);
 
-            frame.pack();
-            frame.setVisible(true);
-            frame.setLocationRelativeTo(null);
-            init();
+            initEmbedded(GAME_WIDTH, GAME_HEIGHT);
+            editorFrame.pack();
+            editorFrame.setVisible(true);
+            editorFrame.setLocationRelativeTo(null);
         } catch (Exception e) {
             e.printStackTrace();
         }
     }
+
+    /* The game client */
+
+    @Override
+    public void load() throws IOException {
+        super.load();
+        if (errorLoading || errorStarted)
+            return;
+
+        // Room for new interfaces after the cache's own.
+        IfType.instances = Arrays.copyOf(IfType.instances, IfType.instances.length + Rspsi.EXTRA_IDS);
+        Rspsi.init(fonts, archiveMedia);
+
+        startOffline();
+        localPlayer.name = "Command";
+    }
+
+    @Override
+    public void update() throws IOException {
+        super.update();
+        if (magnifier != null && Main.magnifierOpen && loopCycle % 20 < 5)
+            magnifier.paint();
+    }
+
+    /** Chat commands starting with "/" are the editor's and are never sent. */
+    @Override
+    protected boolean handleClientCommand(String command) {
+        if (!command.startsWith("/"))
+            return false;
+        if (command.equalsIgnoreCase("/lockmag") && magnifier != null)
+            magnifier.setLocked(true, mouseX, mouseY);
+        return true;
+    }
+
+    /** Draws the reference image, and the outline and shading of the selected objects. */
+    @Override
+    protected void drawInterfaceOverlay(IfType parent, int x, int y, int scrollY) {
+        if (Main.showReference && Main.reference != null && parent == Main.topParent)
+            Main.reference.draw(x, y, 128);
+
+        IfType[] editing = Main.editing;
+        IfType[] editingParents = Main.editingParents;
+        int[] editingLayers = Main.editingLayers;
+        if (!Main.outline || editing == null || editingParents == null || editingLayers == null)
+            return;
+
+        for (int i = 0; i < editing.length && i < editingParents.length && i < editingLayers.length; i++) {
+            IfType selected = editing[i];
+            if (editingParents[i] != parent || selected == null)
+                continue;
+
+            int left = x, top = y;
+            int layer = editingLayers[i];
+            if (layer >= 0 && parent.childX != null && layer < parent.childX.length) {
+                left += parent.childX[layer] + selected.x;
+                top += parent.childY[layer] - scrollY + selected.y;
+            }
+
+            Draw2D.drawRect(left - 1, top - 1, selected.width + 2, selected.height + 2, OUTLINE_COLOR);
+            if (Main.shaded)
+                Draw2D.fillRect(left, top, selected.width, selected.height, OUTLINE_COLOR, 128);
+        }
+    }
+
+    /** Draws the Fullscreen region over the whole game screen when it has an interface open. */
+    @Override
+    public void draw() throws IOException {
+        int fullscreenID = fullscreenInterfaceID;
+        if (!ingame || fullscreenID == -1 || errorLoading || errorStarted || errorHost) {
+            super.draw();
+            return;
+        }
+
+        if (areaFullscreen == null) {
+            areaFullscreen = new DrawArea(GAME_WIDTH, GAME_HEIGHT);
+            fullscreenLineOffsets = new int[GAME_HEIGHT];
+            for (int row = 0; row < GAME_HEIGHT; row++)
+                fullscreenLineOffsets[row] = row * GAME_WIDTH;
+        }
+
+        int[] lineOffset = Draw3D.lineOffset;
+        areaFullscreen.bind();
+        Draw3D.lineOffset = fullscreenLineOffsets;
+        Draw2D.clear();
+        drawFullscreenInterface(fullscreenID);
+        if (viewportInterfaceID != -1)
+            drawFullscreenInterface(viewportInterfaceID);
+        Draw3D.lineOffset = lineOffset;
+        blit(areaFullscreen, 0, 0);
+    }
+
+    private void drawFullscreenInterface(int id) {
+        IfType rsi = IfType.instances[id];
+        if (rsi == null)
+            return;
+        // As the editor always has: a screen-sized parent is stretched over the whole game.
+        if (rsi.width == 512 && rsi.height == 334 && rsi.type == 0) {
+            rsi.width = GAME_WIDTH;
+            rsi.height = GAME_HEIGHT;
+        }
+        drawParentInterface(rsi, 0, 10, 0);
+    }
+
+    /** Redraws every interface area. */
+    public void updateInterfaces() {
+        redrawSidebar = true;
+        redrawChatback = true;
+    }
+
+    /** Closes every interface region, including the editor's Fullscreen one. */
+    public void clearAllInterfaces() {
+        viewportInterfaceID = -1;
+        viewportOverlayInterfaceID = -1;
+        sidebarInterfaceID = -1;
+        chatInterfaceID = -1;
+        stickyChatInterfaceID = -1;
+        fullscreenInterfaceID = -1;
+        redrawTitleBackground = true; // redraw the frame the Fullscreen region covered
+        updateInterfaces();
+    }
+
+    /** Shows a message in the chat box. */
+    public void pushMessage(String message, int type, String name) {
+        addMessage(type, name, message);
+    }
+
+    /* The editor window */
 
     public void promptForNotice(String subTitle) {
 		JOptionPane.showMessageDialog(this, subTitle);
@@ -136,11 +280,11 @@ public class Workspace extends client implements ActionListener {
         if (cmd != null) {
         	//
         }
-        
+
     }
 
 	public JFrame getFrame() {
-		return frame;
+		return editorFrame;
 	}
 
 	public Tree getTree() {
@@ -164,8 +308,5 @@ public class Workspace extends client implements ActionListener {
 	}
 
     private String frameTitle = "Main - Jar";
-    public static JFrame frame;
-
-
-
+    private JFrame editorFrame;
 }

@@ -13,9 +13,9 @@ import java.util.List;
 import javax.swing.*;
 
 
-import rspsi.client.*;
-import rspsi.client.graphics.Sprite;
-import com.jagex.cache.Archive;
+import client.FileArchive;
+import client.IfType;
+import client.Image24;
 import rspsi.gui.Menu;
 import rspsi.gui.Workspace;
 import rspsi.io.FileOperations;
@@ -31,7 +31,7 @@ public class Main {
 	public static Main instance2;
     public static String browseDir = "./";
     public static String referenceDir = "./";
-    public static Sprite reference = null;
+    public static Image24 reference = null;
     public static boolean showReference = false;
 
     public static boolean outline = false;
@@ -43,9 +43,9 @@ public class Main {
     public static int[] editingID = new int[] { -1 };
     public static int[] editingLayers = new int[] { -1 };
     public static int[] parentLayers = new int[] { -1 };
-    public static Interface topParent = null;
-    public static Interface[] editing = null;
-    public static Interface[] editingParents = null;
+    public static IfType topParent = null;
+    public static IfType[] editing = null;
+    public static IfType[] editingParents = null;
 
     public static Workspace getWorkspace() {
     	return workspace;
@@ -75,14 +75,14 @@ public class Main {
 			e.printStackTrace();
 		}}
 	public static void load(int id) {
-		Interface rsi = Interface.interfaceCache[id];
+		IfType rsi = IfType.instances[id];
 
 		editingID = new int[] { id };
 		editingLayers = new int[] { -1 };
 		parentLayers = new int[] { -1 };
 		topParent = rsi;
-		editing = new Interface[] { rsi };
-		editingParents = new Interface[] { rsi };
+		editing = new IfType[] { rsi };
+		editingParents = new IfType[] { rsi };
 
 		updateRegion(region);
 		workspace.getTree().updateTree(0);
@@ -112,18 +112,18 @@ public class Main {
 		editingID = new int[length];
 		editingLayers = new int[length];
 		parentLayers = new int[length];
-		editing = new Interface[length];
-		editingParents = new Interface[length];
+		editing = new IfType[length];
+		editingParents = new IfType[length];
 	}
 
     public static void setMedia(String dir) {
     	if (dir.equals(""))
-    		Interface.archive_rsi = workspace.streamLoaderForName(4, "2d graphics", "media");
+    		Rspsi.media = workspace.archiveMedia;
 
     	else if (new File(dir).exists())
     		try {
     	    	System.out.println("Setting media: " + dir);
-    	    	Interface.archive_rsi = new Archive(FileOperations.readFile(dir));
+    	    	Rspsi.media = new FileArchive(FileOperations.readFile(dir));
     		} catch (Exception e) {
     			e.printStackTrace();
     		}
@@ -137,34 +137,34 @@ public class Main {
 		workspace.clearAllInterfaces();
 		switch (newRegion) {
 		case 0:
-			workspace.openInterfaceID = topParent.parentId;
+			workspace.viewportInterfaceID = topParent.parentID;
 			break;
 		case 1:
-			workspace.invInterfaceID = topParent.parentId;
+			workspace.sidebarInterfaceID = topParent.parentID;
 			break;
 		case 2:
-			workspace.backDialogID = topParent.parentId;
+			workspace.chatInterfaceID = topParent.parentID;
 			break;
 		case 3:
 			String[] s = workspace.promptForInput("Set Region",
 					new String[] { "Set Overlay Interface: (not needed)" }, 1, 1);
 
 			if (s != null) {
-				Interface rsi = Interface.interfaceCache[Integer.parseInt(s[0])];
+				IfType rsi = IfType.instances[Integer.parseInt(s[0])];
 		    	if (rsi == null)
 					workspace.promptForNotice("Overlay Interface is null, cannot load.");
 
 		    	else if (rsi.type != 0) {
-		    		workspace.promptForNotice("Must load a parent/container.\nLoaded parent of " + rsi.parentId + ".");
-					workspace.openInterfaceID = rsi.parentId;
+		    		workspace.promptForNotice("Must load a parent/container.\nLoaded parent of " + rsi.parentID + ".");
+					workspace.viewportInterfaceID = rsi.parentID;
 
 		    	} else
-					workspace.openInterfaceID = rsi.parentId;
+					workspace.viewportInterfaceID = rsi.parentID;
 			}
-			workspace.fullscreenInterfaceID = topParent.parentId;
+			workspace.fullscreenInterfaceID = topParent.parentID;
 			break;
 		default:
-			Main.workspace.openInterfaceID = topParent.parentId;
+			Main.workspace.viewportInterfaceID = topParent.parentID;
 			break;
 		}
 		Main.workspace.updateInterfaces();

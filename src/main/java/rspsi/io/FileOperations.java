@@ -9,7 +9,7 @@ import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import rspsi.client.stream.Stream;
+import client.Buffer;
 
 /**
  *
@@ -56,12 +56,12 @@ public class FileOperations {
 	 *
 	 * @throws IOException if the file could not be written; callers must report it.
 	 */
-	public static void writeFile(String dir, Stream out) throws IOException {
+	public static void writeFile(String dir, Buffer out) throws IOException {
 		Path path = Path.of(dir).toAbsolutePath();
 		if (path.getParent() != null)
 			Files.createDirectories(path.getParent());
 		try (OutputStream os = Files.newOutputStream(path)) {
-			os.write(out.buffer, 0, out.currentOffset);
+			os.write(out.data, 0, out.position);
 		}
 	}
 

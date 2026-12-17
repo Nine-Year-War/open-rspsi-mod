@@ -12,7 +12,7 @@ import javax.swing.tree.*;
 
 import rspsi.Main;
 import rspsi.RSInterfaceConstants;
-import rspsi.client.Interface;
+import client.IfType;
 
 public class Tree extends JScrollPane implements TreeSelectionListener {
 
@@ -40,20 +40,20 @@ public class Tree extends JScrollPane implements TreeSelectionListener {
 		expanded.clear();
 		getNodeSequances("-0", (TreeNode) tree.getModel().getRoot());//needs to go before any actions r actually carried out
 
-    	Interface topParent = Main.topParent;
-        String topName = (topParent.id == topParent.parentId)
+    	IfType topParent = Main.topParent;
+        String topName = (topParent.id == topParent.parentID)
     			? topParent.id + ": [Top Parent]"
     			: topParent.id + ": [Parent Container]";
 
         DefaultMutableTreeNode root = new DefaultMutableTreeNode(topName);
 
-		if (topParent.children != null)
-			for (int abc = 0; abc < topParent.children.length; abc++) {
-				Interface child = Interface.interfaceCache[topParent.children[abc]];
+		if (topParent.childID != null)
+			for (int abc = 0; abc < topParent.childID.length; abc++) {
+				IfType child = IfType.instances[topParent.childID[abc]];
 				DefaultMutableTreeNode treeNode;
 				if (child == null)
 					break;
-				else if (child.type == 0 && child.children != null && child.children.length > 0)
+				else if (child.type == 0 && child.childID != null && child.childID.length > 0)
 						treeNode = parseContainer(abc, topParent);
 				else
 					treeNode = new DefaultMutableTreeNode(tooltipForChild(abc, topParent));
@@ -192,16 +192,16 @@ public class Tree extends JScrollPane implements TreeSelectionListener {
 
 	}
 
-	public DefaultMutableTreeNode parseContainer(int id, Interface parent) {
-		Interface subParent = Interface.interfaceCache[parent.children[id]];
+	public DefaultMutableTreeNode parseContainer(int id, IfType parent) {
+		IfType subParent = IfType.instances[parent.childID[id]];
 		DefaultMutableTreeNode root = new DefaultMutableTreeNode(tooltipForChild(id, parent));
 
-		if (subParent.children != null)
-			for (int abc = 0; abc < subParent.children.length; abc++) {
-				Interface child = Interface.interfaceCache[subParent.children[abc]];
+		if (subParent.childID != null)
+			for (int abc = 0; abc < subParent.childID.length; abc++) {
+				IfType child = IfType.instances[subParent.childID[abc]];
 				DefaultMutableTreeNode childT = new DefaultMutableTreeNode(tooltipForChild(abc, subParent));
 	
-				if (child != null && child.children != null && child.type == 0 && child.children.length > 0) {
+				if (child != null && child.childID != null && child.type == 0 && child.childID.length > 0) {
 					DefaultMutableTreeNode childTl = parseContainer(abc, subParent);
 					root.add(childTl);
 				}
@@ -283,7 +283,7 @@ public class Tree extends JScrollPane implements TreeSelectionListener {
 
 		        Main.editingID[abc] = id;
 		        Main.editingLayers[abc] = layer;
-		        Main.editing[abc] = Interface.interfaceCache[id];
+		        Main.editing[abc] = IfType.instances[id];
 				try {
 					String line = paths[abc].getParentPath().toString();
 //					System.out.println("line: " + line);
@@ -301,7 +301,7 @@ public class Tree extends JScrollPane implements TreeSelectionListener {
 //						System.out.println("line1: " + line1);
 //						System.out.println("line2: " + line2);
 
-				        Main.editingParents[abc] = Interface.interfaceCache[Integer.parseInt(line2)];
+				        Main.editingParents[abc] = IfType.instances[Integer.parseInt(line2)];
 					}
 				} catch (NullPointerException npe) {
 //					npe.printStackTrace();
@@ -309,17 +309,19 @@ public class Tree extends JScrollPane implements TreeSelectionListener {
 	        }
 		}
 //		setSelectionPaths(tree.getSelectionPaths(), tree.getSelectionRows());
-		
+
+		// Show the new selection's outline in every interface area straight away.
+		workspace.updateInterfaces();
 	}
 
-	public String tooltipForChild(int id, Interface parent) {
-		Interface child = Interface.interfaceCache[parent.children[id]];
+	public String tooltipForChild(int id, IfType parent) {
+		IfType child = IfType.instances[parent.childID[id]];
 
 		if (child == null)
 			return "null";
 
 		String tooltip = "";
-		tooltip += "Layer " + id + ": [" + parent.children[id] + ", " + parent.childX[id] + ", " + parent.childY[id] + "]";
+		tooltip += "Layer " + id + ": [" + parent.childID[id] + ", " + parent.childX[id] + ", " + parent.childY[id] + "]";
 		tooltip += " - ";
 
 		String[] types = RSInterfaceConstants.types;

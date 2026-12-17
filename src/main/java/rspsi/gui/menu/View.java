@@ -9,8 +9,9 @@ import javax.swing.JOptionPane;
 
 import rspsi.Main;
 import rspsi.RSInterfaceConstants;
-import rspsi.client.*;
-import rspsi.client.graphics.Sprite;
+import java.nio.file.Path;
+
+import rspsi.Rspsi;
 import rspsi.gui.FileChooser;
 import rspsi.gui.Workspace;
 
@@ -32,7 +33,7 @@ public class View {
 	}
 
 	public void setReference() {
-		final JFileChooser fc = new FileChooser(workspace.frame, Main.referenceDir, "Browse Reference...");
+		final JFileChooser fc = new FileChooser(workspace.getFrame(), Main.referenceDir, "Browse Reference...");
         fc.addActionListener(new ActionListener() {
 
         	public void actionPerformed(ActionEvent evt) {
@@ -40,7 +41,7 @@ public class View {
 				if (evt.getActionCommand().equalsIgnoreCase("ApproveSelection")) {
 	            	String refDir = fc.getSelectedFile().getAbsolutePath();
 	            	Main.referenceDir = refDir;
-	            	Main.reference = new Sprite(refDir);
+	            	Main.reference = Rspsi.loadImage(Path.of(refDir));
 	            	workspace.menu.findCheckBox("Reference").setSelected(true);
 	            	Main.showReference = true;
 

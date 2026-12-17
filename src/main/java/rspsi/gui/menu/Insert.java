@@ -4,7 +4,7 @@ import javax.swing.JOptionPane;
 
 import rspsi.Main;
 import rspsi.Rspsi;
-import rspsi.client.Interface;
+import client.IfType;
 import rspsi.gui.Workspace;
 
 public class Insert {
@@ -15,7 +15,7 @@ public class Insert {
     	this.workspace = workspace;
 	}
 
-	private Interface doChecks() {
+	private IfType doChecks() {
     	if (Main.topParent == null) {
 			JOptionPane.showMessageDialog(workspace, "Nothing Loaded.");
 			return null;
@@ -34,7 +34,7 @@ public class Insert {
 	}
 
 	public void existingObject() {
-		Interface parent = doChecks();
+		IfType parent = doChecks();
 		if (parent == null)
 			return;
 
@@ -45,7 +45,7 @@ public class Insert {
 
     	int id = Integer.parseInt(input[0]);
 		if (id == Main.topParent.id || id == Main.editingParents[0].id
-				|| id == Main.topParent.parentId || id == Main.editingParents[0].parentId) {
+				|| id == Main.topParent.parentID || id == Main.editingParents[0].parentID) {
 			workspace.promptForNotice("Cannot insert self / top parent.");
 			return;
 		}
@@ -54,9 +54,9 @@ public class Insert {
 		if (Main.editing[0] == parent)
 			layer = 0;
 		else
-			layer = Main.editingLayers[0] == -1 ? parent.children.length : Main.editingLayers[0];
+			layer = Main.editingLayers[0] == -1 ? parent.childID.length : Main.editingLayers[0];
 
-		Interface rsi = Interface.interfaceCache[id];
+		IfType rsi = IfType.instances[id];
 		if (rsi != null) {
 			Rspsi.appendChild(layer, new int[] { id, 0, 0 }, parent);
 			workspace.getTree().updateTree(layer);
@@ -65,12 +65,12 @@ public class Insert {
 	}
 
 	public void newObject() {
-		Interface parent = doChecks();
+		IfType parent = doChecks();
 		if (parent == null)
 			return;
 
     	int id, type;
-    	Interface rsi;
+    	IfType rsi;
 		stages:
     	do {
 			String[] idType = ((String[]) workspace.promptForInput("Insert New Object",
@@ -81,7 +81,7 @@ public class Insert {
 				return;
 			id = Integer.parseInt(idType[0]);
 			type = Integer.parseInt(idType[1]);
-			rsi = Interface.interfaceCache[id];
+			rsi = IfType.instances[id];
 			if (rsi == Main.topParent || rsi == parent) {
 				workspace.promptForNotice("Cannot overwrite self / top parent.");
 				return;
@@ -133,7 +133,7 @@ public class Insert {
 		if (Main.editing[0] == parent)
 			layer = 0;
 		else
-			layer = Main.editingLayers[0] == -1 ? parent.children.length : Main.editingLayers[0];
+			layer = Main.editingLayers[0] == -1 ? parent.childID.length : Main.editingLayers[0];
 
 		Rspsi.appendChild(layer, new int[] { id, 0, 0 }, parent);
 		workspace.getTree().updateTree(layer);

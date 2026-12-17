@@ -540,7 +540,7 @@ public class OnDemand implements Runnable {
     }
 
     public void prefetch(byte priority, int archive, int file) {
-        if (game.filestores[0] == null) {
+        if ((game.filestores[0] == null) || Game.offline) {
             return;
         }
         if (storeFileVersions[archive][file] == 0) {
@@ -627,7 +627,12 @@ public class OnDemand implements Runnable {
             }
 
             synchronized (queue) {
-                if (data == null) {
+                if ((data == null) && Game.offline) {
+                    // No server to fetch it from: complete it as unavailable.
+                    synchronized (completed) {
+                        completed.pushBack(request);
+                    }
+                } else if (data == null) {
                     missing.pushBack(request);
                 } else {
                     request.data = data;

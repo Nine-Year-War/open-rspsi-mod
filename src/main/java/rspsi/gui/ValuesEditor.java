@@ -9,13 +9,13 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.tree.*;
 
 import rspsi.Main;
-import rspsi.client.Interface;
+import client.IfType;
 
 public class ValuesEditor extends JPanel implements ActionListener, TableModelListener, TreeSelectionListener {
 
 	private Workspace workspace;
 
-	private Interface editing;
+	private IfType editing;
 	private String[][] tempValuesArray;
 	private String[] tempValuesCompareType;
 	private String[] tempRequiredValues;
@@ -48,8 +48,8 @@ public class ValuesEditor extends JPanel implements ActionListener, TableModelLi
 		tempValuesCompareType = new String[0];
 
 		if (editing != null) {
-			if (editing.valueIndexArray != null) {
-				int[][] array = editing.valueIndexArray;
+			if (editing.scripts != null) {
+				int[][] array = editing.scripts;
 				tempValuesArray = new String[array.length][];
 
 				for (int abc = 0; abc < array.length; abc++) {
@@ -60,16 +60,16 @@ public class ValuesEditor extends JPanel implements ActionListener, TableModelLi
 				}
 			}
 
-			if (editing.requiredValues != null) {
-				int[] array = editing.requiredValues;
+			if (editing.scriptOperand != null) {
+				int[] array = editing.scriptOperand;
 				tempRequiredValues = new String[array.length];
 
 				for (int abc = 0; abc < array.length; abc++)
 					tempRequiredValues[abc] = "" + array[abc];
 			}
 
-			if (editing.valueCompareType != null) {
-				int[] array = editing.valueCompareType;
+			if (editing.scriptComparator != null) {
+				int[] array = editing.scriptComparator;
 				tempValuesCompareType = new String[array.length];
 
 				for (int abc = 0; abc < array.length; abc++)
@@ -81,28 +81,28 @@ public class ValuesEditor extends JPanel implements ActionListener, TableModelLi
 	public void save() {
 		if (editing != null) {
 			if (tempValuesArray != null) {
-				editing.valueIndexArray = new int[tempValuesArray.length][];
+				editing.scripts = new int[tempValuesArray.length][];
 
-				for (int abc = 0; abc < editing.valueIndexArray.length; abc++) {
-					editing.valueIndexArray[abc] = new int[tempValuesArray[abc].length];
+				for (int abc = 0; abc < editing.scripts.length; abc++) {
+					editing.scripts[abc] = new int[tempValuesArray[abc].length];
 
-					for (int def = 0; def < editing.valueIndexArray[abc].length; def++)
-						editing.valueIndexArray[abc][def] = Integer.parseInt(tempValuesArray[abc][def]);
+					for (int def = 0; def < editing.scripts[abc].length; def++)
+						editing.scripts[abc][def] = Integer.parseInt(tempValuesArray[abc][def]);
 				}
 			}
 
 			if (tempRequiredValues != null) {
-				editing.requiredValues = new int[tempRequiredValues.length];
+				editing.scriptOperand = new int[tempRequiredValues.length];
 
-				for (int abc = 0; abc < editing.requiredValues.length; abc++)
-					editing.requiredValues[abc] = Integer.parseInt(tempRequiredValues[abc]);
+				for (int abc = 0; abc < editing.scriptOperand.length; abc++)
+					editing.scriptOperand[abc] = Integer.parseInt(tempRequiredValues[abc]);
 			}
 
 			if (tempValuesCompareType != null) {
-				editing.valueCompareType = new int[tempValuesCompareType.length];
+				editing.scriptComparator = new int[tempValuesCompareType.length];
 
-				for (int abc = 0; abc < editing.valueCompareType.length; abc++)
-					editing.valueCompareType[abc] = Integer.parseInt(tempValuesCompareType[abc]);
+				for (int abc = 0; abc < editing.scriptComparator.length; abc++)
+					editing.scriptComparator[abc] = Integer.parseInt(tempValuesCompareType[abc]);
 			}
 			
 		}
@@ -392,16 +392,16 @@ public class ValuesEditor extends JPanel implements ActionListener, TableModelLi
 				int selected = Integer.parseInt(nodeString.substring(nodeString.indexOf("[") + 1, nodeString.indexOf("]")));
 				if (tempValuesArray != null && tempValuesArray.length > selected && selected > -1)
 					updateTable(tempValuesArray[selected]);
-//					updateTable(editing.valueIndexArray[selected]);
+//					updateTable(editing.scripts[selected]);
 			}
 	
 			if (nodeString.equals("ValuesRequired"))
 				updateTable(tempRequiredValues);
-//				updateTable(editing.requiredValues);
+//				updateTable(editing.scriptOperand);
 	
 			if (nodeString.equals("ValuesCompareType"))
 				updateTable(tempValuesCompareType);
-//				updateTable(editing.valueCompareType);
+//				updateTable(editing.scriptComparator);
 		}
 	}
 

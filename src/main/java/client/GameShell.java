@@ -41,6 +41,11 @@ public abstract class GameShell extends Canvas implements Runnable, MouseListene
     private boolean frameDirty;
     private BufferStrategy bufferStrategy;
     public GameFrame frame;
+    /**
+     * True when another window hosts this canvas (see {@link #initEmbedded}). There is then no
+     * {@link #frame}, and shutting down does not exit the JVM.
+     */
+    private boolean embedded;
     public boolean refresh = true;
     public volatile boolean focused = true;
     public volatile int idleCycles;
@@ -108,6 +113,53 @@ public abstract class GameShell extends Canvas implements Runnable, MouseListene
         }
 
         startThread(this, "game-loop", 1);
+    }
+
+    /**
+     * Like {@link #init}, but for a canvas that another window hosts: no window of its own is
+     * created. Add this canvas to a window; frames are shown once it is displayable. The canvas
+     * asks to be {@code width} by {@code height}, and the image is scaled to whatever size the
+     * host gives it. Call on the event dispatch thread.
+     */
+    public void initEmbedded(int width, int height) {
+        embedded = true;
+        screenWidth = width;
+        screenHeight = height;
+        frameImage = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        frameGraphics = frameImage.createGraphics();
+        setSize(width, height);
+        setPreferredSize(getSize());
+        setFocusTraversalKeysEnabled(false);
+        if (isDisplayable()) {
+            createFrameBuffer();
+        }
+        startThread(this, "game-loop", 1);
+    }
+
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        if (embedded) {
+            createFrameBuffer();
+        }
+    }
+
+    @Override
+    public void removeNotify() {
+        if (embedded) {
+            synchronized (frameLock) {
+                bufferStrategy = null;
+            }
+        }
+        super.removeNotify();
+    }
+
+    private void createFrameBuffer() {
+        createBufferStrategy(2);
+        synchronized (frameLock) {
+            bufferStrategy = getBufferStrategy();
+            frameDirty = true;
+        }
     }
 
     @Override

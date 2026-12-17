@@ -1,27 +1,45 @@
-/**d);d
- * @author Bend);jamin
- * RuneScape Private Server Interface
- * parent class for hard-coded interfaces.
+/**
+ * @author Benjamin
+ * RuneScape Private Server Interface editor: creating, editing, loading and saving interfaces
+ * ({@link IfType}s in {@link IfType#instances}).
  */
 
 package rspsi;
 
-import rspsi.client.*;
-import rspsi.client.config.ItemDef;
-import rspsi.client.graphics.Sprite;
-import rspsi.client.graphics.TextDrawingArea;
-import rspsi.client.stream.Stream;
-import com.jagex.cache.Archive;
+import client.BitmapFont;
+import client.Buffer;
+import client.FileArchive;
+import client.IfType;
+import client.Image24;
+import client.ObjType;
 import rspsi.io.FileOperations;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 
-public class Rspsi extends Interface {
+public class Rspsi {
+
+	/** Free interface IDs added after the cache's own, for new interfaces. */
+	public static final int EXTRA_IDS = 22000;
+
+	/** Marks an image name as a PNG in {@link #CUSTOM_IMAGE_DIR} rather than one in the media archive. */
+	public static final String CUSTOM_PREFIX = "[custom]";
+	public static final String CUSTOM_IMAGE_DIR = ".file_store/media/custom/";
+
+	/** The interface fonts, in font ID order. */
+	public static BitmapFont[] fonts;
+	/** The media archive interface images are read from (see Tools > Options). */
+	public static FileArchive media;
+
+	private static final Map<String, Image24> customImages = new HashMap<>();
 
 //	public static TextDrawingArea[] tda;
 //	public static StreamLoader streamLoader;
 
-	public Rspsi(TextDrawingArea[] tda, Archive archive) {
+	private Rspsi(BitmapFont[] tda, FileArchive archive) {
 //		Rspsi.tda = tda;
 //		Rspsi.streamLoader = streamLoader;
 
@@ -62,16 +80,16 @@ public class Rspsi extends Interface {
 //        text(1686, "Strength: +120", 1, new int[] { 0xff981f });
 //        text(1687, "Prayer: +120", 1, new int[] { 0xff981f });
 //        /*disabledColor(id, color);*/
-//        get(184).disabledColor = 0xff981f;
+//        get(184).color = 0xff981f;
 //        /*addCharacter(id);*/
 //        create(18799, 6);
 //        RSInterface rsi = get(18799);
 //        rsi.contentType = 328;
 //        rsi.height = 168;
-//        rsi.disabledAnimation = -1;
-//        rsi.enabledAnimation = -1;
-//        rsi.verticalRotation = 150;
-//        rsi.horizontalRotation = 0;
+//        rsi.seqID = -1;
+//        rsi.activeSeqID = -1;
+//        rsi.modelPitch = 150;
+//        rsi.modelYaw = 0;
 //
 //        int frame = 0;
 //        rsi = get(18793);
@@ -129,7 +147,7 @@ public class Rspsi extends Interface {
 
 	/* Miscellaneous methods */
 	public static int getNextFree() {
-		for (int abc = 0 + 18786; abc < interfaceCache.length; abc++)
+		for (int abc = 0 + 18786; abc < IfType.instances.length; abc++)
 			if (get(abc) == null)
 				return abc;
 		return -1;
@@ -149,26 +167,26 @@ public class Rspsi extends Interface {
     		return;
 
     	int id = Integer.parseInt(input[0]);
-    	if (id < 0 || id >= interfaceCache.length || get(id) == null) {
-    		Main.getWorkspace().promptForNotice("Interface is null, cannot fix"); //if interfaceCache[id] is null, prompt & return
+    	if (id < 0 || id >= IfType.instances.length || get(id) == null) {
+    		Main.getWorkspace().promptForNotice("Interface is null, cannot fix"); //if IfType.instances[id] is null, prompt & return
     		return;
     	}
 		
-		Interface rsi = get(id); //grab the topParent based on given id
+		IfType rsi = get(id); //grab the topParent based on given id
 		rsi.id = id; //set the id
-		rsi.parentId = id; //set the parentId - to self
+		rsi.parentID = id; //set the parentId - to self
 		Main.load(id); //refresh
 		
 		if (fixAll) { //if fixing all
-			for (int layer = 0; layer < rsi.children.length; layer++) { //loop through children ids
-				fixID(layer, rsi.children[layer], id); //fix each child
+			for (int layer = 0; layer < rsi.childID.length; layer++) { //loop through children ids
+				fixID(layer, rsi.childID[layer], id); //fix each child
 			}
 		}
 		
 	}
 	
 	public static void fixID(int fixLayer, int fixId, int topParent) {
-		Interface rsi = get(fixId);
+		IfType rsi = get(fixId);
 
 		if (rsi.type == 0) {
 			String[] input = Main.getWorkspace().promptForInput("Fix IDs()", new String[] { "Layer " + fixLayer + " - Container ID :" }, 1, 0);
@@ -176,23 +194,23 @@ public class Rspsi extends Interface {
 	    		return;
 
 	    	int id = Integer.parseInt(input[0]);
-	    	if (id < 0 || id >= interfaceCache.length || get(id) == null) {
+	    	if (id < 0 || id >= IfType.instances.length || get(id) == null) {
 	    		Main.getWorkspace().promptForNotice("Interface is null, cannot fix");
 	    		return;
 	    	}
 			
 			rsi = get(id);
 			rsi.id = id;
-			rsi.parentId = topParent;
+			rsi.parentID = topParent;
 			Main.load(topParent);
 
-			for (int layer = 0; layer < rsi.children.length; layer++) { //loop through children ids
-				fixID(layer, rsi.children[layer], topParent); //fix each child
+			for (int layer = 0; layer < rsi.childID.length; layer++) { //loop through children ids
+				fixID(layer, rsi.childID[layer], topParent); //fix each child
 			}
 
 		} else {
 			rsi.id = fixId;
-			rsi.parentId = topParent;
+			rsi.parentID = topParent;
 			Main.load(topParent);
 		}
 		
@@ -200,39 +218,39 @@ public class Rspsi extends Interface {
 
 	/* Methods for managing children */
 
-	public static void totalChildren(int total, Interface rsi) {
-        rsi.children = new int[total];
+	public static void totalChildren(int total, IfType rsi) {
+        rsi.childID = new int[total];
         rsi.childX = new int[total];
         rsi.childY = new int[total];
     }
 
-    public static void child(int frame, int[] childIdXY, Interface rsi) {
-        rsi.children[frame] = childIdXY[0];
+    public static void child(int frame, int[] childIdXY, IfType rsi) {
+        rsi.childID[frame] = childIdXY[0];
         rsi.childX[frame] = childIdXY[1];
         rsi.childY[frame] = childIdXY[2];
     }
 
-    public static void appendChild(int frame, int[] childIdXY, Interface rsi) {
-    	int[] oldChildren = rsi.children,
+    public static void appendChild(int frame, int[] childIdXY, IfType rsi) {
+    	int[] oldChildren = rsi.childID,
         oldChildX = rsi.childX,
         oldChildY = rsi.childY;
 
-    	totalChildren(rsi.children.length + 1, rsi);
+    	totalChildren(rsi.childID.length + 1, rsi);
 		child(frame, childIdXY, rsi);
-		for (int abc = 0; abc < rsi.children.length; abc++)
+		for (int abc = 0; abc < rsi.childID.length; abc++)
 			if (abc < frame)
 				child(abc, new int[] { oldChildren[abc], oldChildX[abc], oldChildY[abc] }, rsi);
 			else if (abc > frame)
 				child(abc, new int[] { oldChildren[abc - 1], oldChildX[abc - 1], oldChildY[abc - 1] }, rsi);
     }
 
-    public static void removeChild(int from, Interface rsi) {
-    	int[] oldChildren = rsi.children,
+    public static void removeChild(int from, IfType rsi) {
+    	int[] oldChildren = rsi.childID,
         oldChildX = rsi.childX,
         oldChildY = rsi.childY;
 
-    	totalChildren(rsi.children.length - 1, rsi);
-		for (int abc = 0; abc < rsi.children.length; abc++) {
+    	totalChildren(rsi.childID.length - 1, rsi);
+		for (int abc = 0; abc < rsi.childID.length; abc++) {
 			if (abc < from)
 				child(abc, new int[] { oldChildren[abc], oldChildX[abc], oldChildY[abc] }, rsi);
 			else if (abc >= from)
@@ -240,7 +258,7 @@ public class Rspsi extends Interface {
 		}
     }
 
-    public static void moveChild(int from, int to, Interface rsi) {
+    public static void moveChild(int from, int to, IfType rsi) {
     	if (from < to) {
 			moveChildDown(from, to, rsi);
     	} else if (to < from) {
@@ -250,13 +268,13 @@ public class Rspsi extends Interface {
     	}
     }
 
-    public static void moveChildDown(int from, int to, Interface rsi) {
-    	int[] oldChildren = rsi.children,
+    public static void moveChildDown(int from, int to, IfType rsi) {
+    	int[] oldChildren = rsi.childID,
         oldChildX = rsi.childX,
         oldChildY = rsi.childY;
 
-    	totalChildren(rsi.children.length, rsi);
-		for (int abc = 0; abc < rsi.children.length; abc++) {
+    	totalChildren(rsi.childID.length, rsi);
+		for (int abc = 0; abc < rsi.childID.length; abc++) {
 			if (abc < from || abc > to)
 				child(abc, new int[] { oldChildren[abc], oldChildX[abc], oldChildY[abc] }, rsi);
 			else if (abc < to)
@@ -268,112 +286,113 @@ public class Rspsi extends Interface {
 
     /* Methods for creating/modifying interfaces */
 
-	public static Interface get(int id) {
-		return interfaceCache[id];
+	public static IfType get(int id) {
+		return IfType.instances[id];
 	}
 
 	public static void create(int id, int type) {
-		Interface rsi = interfaceCache[id] = new Interface();
+		IfType rsi = IfType.instances[id] = new IfType();
+		rsi.delegateHover = -1;
 		rsi.id = id;
-		rsi.parentId = id;
-		rsi.parentId = Main.topParent == null ? id : Main.topParent.parentId;
+		rsi.parentID = id;
+		rsi.parentID = Main.topParent == null ? id : Main.topParent.parentID;
 		rsi.type = type;
 	}
 
 	public static void setBounds(int id, int width, int height) {
-		Interface rsi = get(id);
+		IfType rsi = get(id);
 		rsi.width = width;
 		rsi.height = height;
 	}
 
 	public static void setBounds(int id, int type) {
-		Interface rsi = get(id);
+		IfType rsi = get(id);
 		if (type == 4) {
-			if ((rsi.disabledText != null || rsi.enabledText != null)
-					&& (rsi.disabledText != "" || rsi.enabledText != "")) {
+			if ((rsi.text != null || rsi.activeText != null)
+					&& (rsi.text != "" || rsi.activeText != "")) {
 				setBounds(id,
-						rsi.fontStyle.getTextWidth(rsi.disabledText) > rsi.fontStyle
-								.getTextWidth(rsi.enabledText) ? rsi.fontStyle
-								.getTextWidth(rsi.disabledText) : rsi.fontStyle
-								.getTextWidth(rsi.enabledText),
-						rsi.fontStyle.height);
+						rsi.font.stringWidthTaggable(rsi.text) > rsi.font
+								.stringWidthTaggable(rsi.activeText) ? rsi.font
+								.stringWidthTaggable(rsi.text) : rsi.font
+								.stringWidthTaggable(rsi.activeText),
+						rsi.font.height);
 			}
 		} else if (type == 5) {
-			if (rsi.disabledSprite != null && rsi.enabledSprite != null) {
+			if (rsi.image != null && rsi.activeImage != null) {
 				setBounds(id,
-						rsi.disabledSprite.myWidth > rsi.enabledSprite.myWidth ? rsi.disabledSprite.myWidth
-								: rsi.enabledSprite.myWidth,
-						rsi.disabledSprite.myHeight > rsi.enabledSprite.myHeight ? rsi.disabledSprite.myHeight
-								: rsi.enabledSprite.myHeight);
-			} else if (rsi.disabledSprite != null)
-				setBounds(id, rsi.disabledSprite.myWidth, rsi.disabledSprite.myHeight);
-			else if (rsi.enabledSprite != null)
-				setBounds(id, rsi.enabledSprite.myWidth, rsi.enabledSprite.myHeight);
+						rsi.image.width > rsi.activeImage.width ? rsi.image.width
+								: rsi.activeImage.width,
+						rsi.image.height > rsi.activeImage.height ? rsi.image.height
+								: rsi.activeImage.height);
+			} else if (rsi.image != null)
+				setBounds(id, rsi.image.width, rsi.image.height);
+			else if (rsi.activeImage != null)
+				setBounds(id, rsi.activeImage.width, rsi.activeImage.height);
 		}
 	}
 
 	public static void setColors(int id, int[] colors) {
-		Interface rsi = get(id);
+		IfType rsi = get(id);
 
-		rsi.disabledColor = colors.length > 0 ? colors[0] != -1 ? colors[0] : 0
+		rsi.color = colors.length > 0 ? colors[0] != -1 ? colors[0] : 0
 				: 0;
-		rsi.enabledColor = colors.length > 1 ? colors[1] != -1 ? colors[1] : 0
+		rsi.activeColor = colors.length > 1 ? colors[1] != -1 ? colors[1] : 0
 				: 0;
-		rsi.mouseOverDisabledColor = colors.length > 2 ? colors[2] != -1 ? colors[2] : 0
+		rsi.hoverColor = colors.length > 2 ? colors[2] != -1 ? colors[2] : 0
 				: 0;
-		rsi.mouseOverEnabledColor = colors.length > 3 ? colors[3] != -1 ? colors[3] : 0
+		rsi.activeHoverColor = colors.length > 3 ? colors[3] != -1 ? colors[3] : 0
 				: 0;
 	}
 
 	public static void setSprites(int id, boolean cache, String[] directories, int[] index) {
-		Interface rsi = get(id);
+		IfType rsi = get(id);
 		
 		if (directories.length > 0 && directories[0] != null
 				&& directories[0] != "" && index.length > 0
 				&& index[0] != -1) {
-			rsi.disabledSprite = cache ? method207(index[0], archive_rsi, directories[0])
-					: customSpriteLoader(directories[0], index[0]);
-			rsi.disabledSpriteDir = directories[0];
-			rsi.disabledSpriteId = index[0];
+			rsi.image = cache ? cacheImage(directories[0], index[0])
+					: customImage(directories[0], index[0]);
+			rsi.imageName = directories[0];
+			rsi.imageIndex = index[0];
 		}
 
 		if (directories.length > 1 && directories[1] != null
 				&& directories[1] != "" && index.length > 1
 				&& index[1] != -1) {
-			rsi.enabledSprite = cache ? method207(index[1], archive_rsi, directories[1])
-					: customSpriteLoader(directories[1], index[1]);
-			rsi.enabledSpriteDir = directories[1];
-			rsi.enabledSpriteId = index[1];
+			rsi.activeImage = cache ? cacheImage(directories[1], index[1])
+					: customImage(directories[1], index[1]);
+			rsi.activeImageName = directories[1];
+			rsi.activeImageIndex = index[1];
 		}
 
 		else if (directories.length > 0 && directories[0] != null
 				&& directories[0] != "" && index.length > 1
 				&& index[1] != -1) {
-			rsi.enabledSprite = cache ? method207(index[1], archive_rsi, directories[0])
-					: customSpriteLoader(directories[0], index[1]);
-			rsi.enabledSpriteDir = directories[0];
-			rsi.enabledSpriteId = index[1];
+			rsi.activeImage = cache ? cacheImage(directories[0], index[1])
+					: customImage(directories[0], index[1]);
+			rsi.activeImageName = directories[0];
+			rsi.activeImageIndex = index[1];
 		}
 	}
 	
 	public static void setMediaTypes(int id, int[] type, int[] model) {
-		Interface rsi = get(id);
+		IfType rsi = get(id);
 		
 		if (type.length > 0 && type[0] != -1
 				&& model.length > 0 && model[0] != -1) {
-			rsi.disabledMediaType = type[0];
-			rsi.disabledMediaId = model[0];
+			rsi.modelType = type[0];
+			rsi.modelID = model[0];
 		}
 		
 		if (type.length > 1 && type[0] != -1
 				&& model.length > 1 && model[1] != -1) {
-			rsi.enabledMediaType = type[1];
-			rsi.enabledMediaId = model[1];
+			rsi.activeModelType = type[1];
+			rsi.activeModelID = model[1];
 			
 		} else if (type.length > 0 && type[0] != -1
 				&& model.length > 1 && model[1] != -1) {
-			rsi.enabledMediaType = type[0];
-			rsi.enabledMediaId = model[1];
+			rsi.activeModelType = type[0];
+			rsi.activeModelID = model[1];
 		}
 	}
 
@@ -387,43 +406,43 @@ public class Rspsi extends Interface {
 
 	public static void container(int id, int width, int height, int scroll) {
 		container(id, width, height);
-		get(id).scrollMax = height + scroll;
+		get(id).scrollableHeight = height + scroll;
 	}
 
 	/* Methods for inventories */
 	
 	public static void inventory(int id) {
 		create(id, 2);
-		Interface rsi = get(id);
-		rsi.inv = new int[0];
-		rsi.invStackSizes = new int[0];
-		rsi.invItemsCanBeSwapped = false;
-		rsi.inventoryInterface = false;
-		rsi.usableItemInterface = false;
-		rsi.invSwapDeletesTargetSlot = false;
-		rsi.invSpritePadX = 0;
-		rsi.invSpritePadY = 0;
-        rsi.spritesX = new int[20];
-        rsi.spritesY = new int[20];
-        rsi.sprites = new Sprite[20];
-        rsi.spritesDir = new String[20];
-        rsi.spritesId = new int[20];
-		rsi.actions = new String[5];
-        rsi.selectedActionName = "";
+		IfType rsi = get(id);
+		rsi.inventorySlotObjID = new int[0];
+		rsi.inventorySlotObjCount = new int[0];
+		rsi.inventoryDraggable = false;
+		rsi.inventoryInteractable = false;
+		rsi.inventoryUsable = false;
+		rsi.inventoryMoveReplaces = false;
+		rsi.inventoryMarginX = 0;
+		rsi.inventoryMarginY = 0;
+        rsi.inventorySlotOffsetX = new int[20];
+        rsi.inventorySlotOffsetY = new int[20];
+        rsi.inventorySlotImage = new Image24[20];
+        rsi.inventorySlotImageName = new String[20];
+        rsi.inventorySlotImageIndex = new int[20];
+		rsi.inventoryOptions = new String[5];
+        rsi.spellAction = "";
         rsi.spellName = "";
-        rsi.spellUsableOn = 0;
+        rsi.spellFlags = 0;
 
-        rsi.fontStyle = textDrawingAreas_rsi[0];
-		rsi.fontId = 0;
-		rsi.shadowed = false;
-		rsi.disabledColor = 0;
+        rsi.font = fonts[0];
+		rsi.fontID = 0;
+		rsi.shadow = false;
+		rsi.color = 0;
 	}
 
 	/* Methods for boxes */
 
 	public static void box(int id) {
 		create(id, 3);
-		get(id).filled = false;
+		get(id).fill = false;
 		setColors(id, new int[] { -1, -1, -1, -1 });
 	}
 
@@ -435,17 +454,17 @@ public class Rspsi extends Interface {
 
 	public static void box(int id, int width, int height, byte alpha, int[] colors) {
 		box(id, width, height, colors);
-		get(id).alpha = alpha;
+		get(id).transparency = alpha;
 	}
 
 	public static void box(int id, int width, int height, boolean filled, int[] colors) {
 		box(id, width, height, colors);
-		get(id).filled = filled;
+		get(id).fill = filled;
 	}
 
 	public static void box(int id, int width, int height, byte alpha, boolean filled, int[] colors) {
 		box(id, width, height, alpha, colors);
-		get(id).filled = filled;
+		get(id).fill = filled;
 	}
 
 	/* Methods for texts */
@@ -453,55 +472,55 @@ public class Rspsi extends Interface {
 	public static void text(int id) {
 		create(id, 4);
 		setColors(id, new int[] { -1, -1, -1, -1 });
-		Interface rsi = get(id);
-		rsi.disabledText = "";
-		rsi.enabledText = "";
-		rsi.fontStyle = textDrawingAreas_rsi[0];
-		rsi.fontId = 0;
-		rsi.centered = false;
-		rsi.shadowed = false;
+		IfType rsi = get(id);
+		rsi.text = "";
+		rsi.activeText = "";
+		rsi.font = fonts[0];
+		rsi.fontID = 0;
+		rsi.center = false;
+		rsi.shadow = false;
 	}
 
 	public static void text(int id, String text, int fontId, int[] colors) {
 		create(id, 4);
 		setColors(id, colors);
-		Interface rsi = get(id);
-		rsi.disabledText = text;
-		rsi.enabledText = "";
-		rsi.fontStyle = textDrawingAreas_rsi[fontId];
-		rsi.fontId = fontId;
-		rsi.shadowed = true;
+		IfType rsi = get(id);
+		rsi.text = text;
+		rsi.activeText = "";
+		rsi.font = fonts[fontId];
+		rsi.fontID = fontId;
+		rsi.shadow = true;
 		setBounds(id, 4);
 	}
 
 	public static void text(int id, String text, int fontStyle, boolean[] centerShadow, int[] colors) {
 		text(id, text, fontStyle, colors);
-		Interface rsi = get(id);
-		rsi.centered = centerShadow[0];
-		rsi.shadowed = centerShadow[1];
+		IfType rsi = get(id);
+		rsi.center = centerShadow[0];
+		rsi.shadow = centerShadow[1];
 	}
 
 	public static void text(int id, String[] text, int fontStyle, int[] colors) {
 		text(id, text[0], fontStyle, colors);
-		get(id).enabledText = text[1];
+		get(id).activeText = text[1];
 	}
 
 	public static void text(int id, String[] text, int fontStyle, boolean[] centerShadow, int[] colors) {
 		text(id, text[0], fontStyle, centerShadow, colors);
-		get(id).enabledText = text[1];
+		get(id).activeText = text[1];
 	}
 
 	/* Methods for sprite's */
 
 	public static void sprite(int id) {
 		create(id, 5);
-		Interface rsi = get(id);
-		rsi.disabledSprite = null;
-		rsi.disabledSpriteDir = "";
-		rsi.disabledSpriteId = -1;
-		rsi.enabledSprite = null;
-		rsi.enabledSpriteDir = "";
-		rsi.enabledSpriteId = -1;
+		IfType rsi = get(id);
+		rsi.image = null;
+		rsi.imageName = "";
+		rsi.imageIndex = -1;
+		rsi.activeImage = null;
+		rsi.activeImageName = "";
+		rsi.activeImageIndex = -1;
 	}
 
 	public static void sprite(int id, boolean cache, String directory, int sprite) {
@@ -520,70 +539,70 @@ public class Rspsi extends Interface {
 
 	public static void model(int id) {
 		create(id, 6);
-		Interface rsi = get(id);
-		rsi.disabledMediaType = -1;
-		rsi.disabledMediaId = -1;
-		rsi.enabledMediaType = -1;
-		rsi.enabledMediaId = -1;
-		rsi.disabledAnimation = -1;
-		rsi.enabledAnimation = -1;
+		IfType rsi = get(id);
+		rsi.modelType = -1;
+		rsi.modelID = -1;
+		rsi.activeModelType = -1;
+		rsi.activeModelID = -1;
+		rsi.seqID = -1;
+		rsi.activeSeqID = -1;
 		rsi.modelZoom = 128;
-		rsi.verticalRotation = 256;
-		rsi.horizontalRotation = 64;
+		rsi.modelPitch = 256;
+		rsi.modelYaw = 64;
 	}
 
 	public static void model(int id, int[] type, int[] model, int zoom) {
 		create(id, 6);
-		Interface rsi = get(id);
+		IfType rsi = get(id);
 		setMediaTypes(id, type, model);
 		rsi.modelZoom = zoom;
-		rsi.verticalRotation = 256;
-		rsi.horizontalRotation = 64;
+		rsi.modelPitch = 256;
+		rsi.modelYaw = 64;
 	}
 
 	public static void model(int id, int[] type, int[] model, int zoom, int[] rotation) {
 		model(id, type, model, zoom);
-		Interface rsi = get(id);
-		rsi.verticalRotation = (2047 / 360) * rotation[0];
-		rsi.horizontalRotation = (2047 / 360) * rotation[1];
+		IfType rsi = get(id);
+		rsi.modelPitch = (2047 / 360) * rotation[0];
+		rsi.modelYaw = (2047 / 360) * rotation[1];
 	}
 
 	public static void model(int id, int[] type, int[] model, int[] anim, int zoom, int[] rotation) {
 		model(id, type, model, zoom, rotation);
-		Interface rsi = get(id);
-		rsi.disabledAnimation = anim[0];
-		rsi.enabledAnimation = anim[1];
+		IfType rsi = get(id);
+		rsi.seqID = anim[0];
+		rsi.activeSeqID = anim[1];
 	}
 
 	/* Methods for item lists */
 	
 	public static void itemList(int id) {
 		create(id, 7);
-		Interface rsi = get(id);
-		rsi.inv = new int[0];
-		rsi.invStackSizes = new int[0];
-		rsi.centered = false;
-		rsi.fontStyle = textDrawingAreas_rsi[0];
-		rsi.fontId = 0;
-		rsi.shadowed = false;
-		rsi.disabledColor = 0;
-		rsi.invSpritePadX = 0;
-		rsi.invSpritePadY = 0;
-		rsi.inventoryInterface = false;
-		rsi.actions = new String[5];
+		IfType rsi = get(id);
+		rsi.inventorySlotObjID = new int[0];
+		rsi.inventorySlotObjCount = new int[0];
+		rsi.center = false;
+		rsi.font = fonts[0];
+		rsi.fontID = 0;
+		rsi.shadow = false;
+		rsi.color = 0;
+		rsi.inventoryMarginX = 0;
+		rsi.inventoryMarginY = 0;
+		rsi.inventoryInteractable = false;
+		rsi.inventoryOptions = new String[5];
 	}
 
 	/* Methods for tool-tips */
 
 	public static void tooltip(int id) {
 		create(id, 8);
-		get(id).disabledText = "";
+		get(id).tooltip = get(id).spellAction = "";
 	}
 
 	public static void tooltip(int id, int width, int height, String text) {
 		create(id, 8);
 		setBounds(id, width, height);
-		get(id).disabledText = text;
+		get(id).tooltip = get(id).spellAction = text;
 	}
 
 	/* Methods for packing */
@@ -592,14 +611,14 @@ public class Rspsi extends Interface {
         if (type == 1)
         	return media;
         if (type == 4)
-        	return ItemDef.forID(media).modelId;
+        	return ObjType.get(media).modelID;
         return 0;
 	}
 
-	public static void export(String dir, Interface[] rsi) throws IOException {
-		Stream out = new Stream(new byte[999999]);
-		out.writeWord(rsi.length > 1 ? -1 : rsi[0].id);
-		for (Interface rsi1 : rsi)
+	public static void export(String dir, IfType[] rsi) throws IOException {
+		Buffer out = new Buffer(new byte[999999]);
+		out.write16(rsi.length > 1 ? -1 : rsi[0].id);
+		for (IfType rsi1 : rsi)
 			parse(rsi1, out);
 
 		FileOperations.writeFile(dir, out);
@@ -607,24 +626,24 @@ public class Rspsi extends Interface {
 	}
 
 	public static byte[] toData() {
-		Stream out = parseAll();
-		byte[] data = new byte[out.currentOffset];
-		System.arraycopy(out.buffer, 0, data, 0, out.currentOffset);
+		Buffer out = parseAll();
+		byte[] data = new byte[out.position];
+		System.arraycopy(out.data, 0, data, 0, out.position);
 		return data;
 	}
 
 	public static void packToData(String dir) throws IOException {
-		Stream out = parseAll();
+		Buffer out = parseAll();
 		FileOperations.writeFile(dir, out);
 		System.out.println("Packed to " + dir);
 	}
 
-	public static Stream parse(Interface parent, Stream out) {
+	public static Buffer parse(IfType parent, Buffer out) {
 		getDataFor(parent, out);
 
-		if (parent.children != null)
-			for (int abc = 0; abc < parent.children.length; abc++) {
-				Interface child = get(parent.children[abc]);
+		if (parent.childID != null)
+			for (int abc = 0; abc < parent.childID.length; abc++) {
+				IfType child = get(parent.childID[abc]);
 				getDataFor(child, out);
 				if (child.type == 0)
 					out = parse(child, out);
@@ -633,197 +652,260 @@ public class Rspsi extends Interface {
 		return out;
 	}
 
-	public static Stream parseAll() {
-		Stream out = new Stream(new byte[9999999]);
+	public static Buffer parseAll() {
+		Buffer out = new Buffer(new byte[9999999]);
 
 		int length = 0;
-		for (int abc = interfaceCache.length - 1; abc > -1; abc--)
+		for (int abc = IfType.instances.length - 1; abc > -1; abc--)
 			if (get(abc) != null) {
 				length = abc + 1;
-				System.out.println("interfaceCache length: " + length);
+				System.out.println("interface cache length: " + length);
 				break;
 			}
 
-		out.writeWord(length);
+		out.write16(length);
 		for (int abc = 0; abc < length; abc++)
 			getDataFor(get(abc), out);
 
 		return out;
 	}
 
-	public static Stream getDataFor(Interface rsi, Stream out) {
+	public static Buffer getDataFor(IfType rsi, Buffer out) {
 		if (rsi == null)
 			return out;
 
-		int parent = rsi.parentId;
-		if (rsi.parentId != -1) {
-			out.writeWord(65535);
-			out.writeWord(parent);
-			out.writeWord(rsi.id);
+		int parent = rsi.parentID;
+		if (rsi.parentID != -1) {
+			out.write16(65535);
+			out.write16(parent);
+			out.write16(rsi.id);
 		} else
-			out.writeWord(rsi.id);
+			out.write16(rsi.id);
 
-		out.writeWordBigEndian(rsi.type);
-		out.writeWordBigEndian(rsi.actionType);
-		out.writeWord(rsi.contentType);
-		out.writeWord(rsi.width);
-		out.writeWord(rsi.height);
-		out.writeWordBigEndian(rsi.alpha);
-		if (rsi.trigger != -1)
-			out.writeWordSpaceSaver(rsi.trigger);
+		out.write8(rsi.type);
+		out.write8(rsi.optionType);
+		out.write16(rsi.contentType);
+		out.write16(rsi.width);
+		out.write16(rsi.height);
+		out.write8(rsi.transparency);
+		if (rsi.delegateHover != -1)
+			writeSpaceSaver(out, rsi.delegateHover);
 		else
-			out.writeWordBigEndian(0);
+			out.write8(0);
 
 		int valuesLength = 0;
 
-		if (rsi.valueCompareType != null)
-			valuesLength = rsi.valueCompareType.length;
+		if (rsi.scriptComparator != null)
+			valuesLength = rsi.scriptComparator.length;
 
-		out.writeWordBigEndian(valuesLength);
+		out.write8(valuesLength);
 		if (valuesLength > 0)
 			for (int i = 0; i < valuesLength; i++) {
-				out.writeWordBigEndian(rsi.valueCompareType[i]);
-				out.writeWord(rsi.requiredValues[i]);
+				out.write8(rsi.scriptComparator[i]);
+				out.write16(rsi.scriptOperand[i]);
 			}
 
 		valuesLength = 0;
 
-		if (rsi.valueIndexArray != null)
-			valuesLength = rsi.valueIndexArray.length;
+		if (rsi.scripts != null)
+			valuesLength = rsi.scripts.length;
 
-		out.writeWordBigEndian(valuesLength);
+		out.write8(valuesLength);
 		if (valuesLength > 0)
 			for (int l1 = 0; l1 < valuesLength; l1++) {
-				int i3 = rsi.valueIndexArray[l1].length;
-				out.writeWord(i3);
+				int i3 = rsi.scripts[l1].length;
+				out.write16(i3);
 				for (int l4 = 0; l4 < i3; l4++)
-					out.writeWord(rsi.valueIndexArray[l1][l4]);
+					out.write16(rsi.scripts[l1][l4]);
 
 			}
 
 		if (rsi.type == 0) {
-			out.writeWord(rsi.scrollMax);
-			out.writeWordBigEndian(rsi.triggered ? 1 : 0);
-			out.writeWord(rsi.children.length);
-			for (int i = 0; i < rsi.children.length; i++) {
-				out.writeWord(rsi.children[i]);
-				out.writeWord(rsi.childX[i]);
-				out.writeWord(rsi.childY[i]);
+			out.write16(rsi.scrollableHeight);
+			out.write8(rsi.hide ? 1 : 0);
+			out.write16(rsi.childID.length);
+			for (int i = 0; i < rsi.childID.length; i++) {
+				out.write16(rsi.childID[i]);
+				out.write16(rsi.childX[i]);
+				out.write16(rsi.childY[i]);
 			}
 		} else if (rsi.type == 1) {
-			out.writeWord(0);
-			out.writeWordBigEndian(0);
+			out.write16(0);
+			out.write8(0);
 		} else if (rsi.type == 2) {
-			out.writeWordBigEndian(rsi.invItemsCanBeSwapped ? 1 : 0);
-			out.writeWordBigEndian(rsi.inventoryInterface ? 1 : 0);
-			out.writeWordBigEndian(rsi.usableItemInterface ? 1 : 0);
-			out.writeWordBigEndian(rsi.invSwapDeletesTargetSlot ? 1 : 0);
-			out.writeWordBigEndian(rsi.invSpritePadX);
-			out.writeWordBigEndian(rsi.invSpritePadY);
+			out.write8(rsi.inventoryDraggable ? 1 : 0);
+			out.write8(rsi.inventoryInteractable ? 1 : 0);
+			out.write8(rsi.inventoryUsable ? 1 : 0);
+			out.write8(rsi.inventoryMoveReplaces ? 1 : 0);
+			out.write8(rsi.inventoryMarginX);
+			out.write8(rsi.inventoryMarginY);
 			for (int i = 0; i < 20; i++) {
-				out.writeWordBigEndian(rsi.sprites[i] == null ? 0 : 1);
-				if (rsi.sprites[i] != null) {
-					out.writeWord(rsi.spritesX[i]);
-					out.writeWord(rsi.spritesY[i]);
-					out.writeString(rsi.spritesDir[i] + "," + rsi.spritesId[i]);
+				out.write8(rsi.inventorySlotImage[i] == null ? 0 : 1);
+				if (rsi.inventorySlotImage[i] != null) {
+					out.write16(rsi.inventorySlotOffsetX[i]);
+					out.write16(rsi.inventorySlotOffsetY[i]);
+					out.writeString(rsi.inventorySlotImageName[i] + "," + rsi.inventorySlotImageIndex[i]);
 				}
 			}				
 			for (int i = 0; i < 5; i++)
-				if (rsi.actions[i] != null)
-					out.writeString(rsi.actions[i]);
+				if (rsi.inventoryOptions[i] != null)
+					out.writeString(rsi.inventoryOptions[i]);
 				else
 					out.writeString("");
 
 		} else if (rsi.type == 3)
-			out.writeWordBigEndian(rsi.filled ? 1 : 0);
+			out.write8(rsi.fill ? 1 : 0);
 
 		if (rsi.type == 4 || rsi.type == 1) {
-			out.writeWordBigEndian(rsi.centered ? 1 : 0);
-			out.writeWordBigEndian(rsi.fontId);
-			out.writeWordBigEndian(rsi.shadowed ? 1 : 0);
+			out.write8(rsi.center ? 1 : 0);
+			out.write8(rsi.fontID);
+			out.write8(rsi.shadow ? 1 : 0);
 		}
 		if (rsi.type == 4) {
-			out.writeString(rsi.disabledText);
-			out.writeString(rsi.enabledText);
+			out.writeString(rsi.text);
+			out.writeString(rsi.activeText);
 		}
 		if (rsi.type == 1 || rsi.type == 3 || rsi.type == 4)
-			out.writeDWord(rsi.disabledColor);
+			out.write32(rsi.color);
 		if (rsi.type == 3 || rsi.type == 4) {
-			out.writeDWord(rsi.enabledColor);
-			out.writeDWord(rsi.mouseOverDisabledColor);
-			out.writeDWord(rsi.mouseOverEnabledColor);
+			out.write32(rsi.activeColor);
+			out.write32(rsi.hoverColor);
+			out.write32(rsi.activeHoverColor);
 		}
 		if (rsi.type == 5) {
-			if (rsi.disabledSprite != null)
-				if (rsi.disabledSpriteDir != null && rsi.disabledSpriteId != -1)
-					out.writeString(rsi.disabledSpriteDir + "," + rsi.disabledSpriteId);
+			if (rsi.image != null)
+				if (rsi.imageName != null && rsi.imageIndex != -1)
+					out.writeString(rsi.imageName + "," + rsi.imageIndex);
 				else
 					out.writeString("");
 			else
 				out.writeString("");
 
-			if (rsi.enabledSprite != null)
-				if (rsi.enabledSpriteDir != null && rsi.enabledSpriteId != -1)
-					out.writeString(rsi.enabledSpriteDir + "," + rsi.enabledSpriteId);
+			if (rsi.activeImage != null)
+				if (rsi.activeImageName != null && rsi.activeImageIndex != -1)
+					out.writeString(rsi.activeImageName + "," + rsi.activeImageIndex);
 				else
 					out.writeString("");
 			else
 				out.writeString("");
 
 		} else if (rsi.type == 6) {
-			if (rsi.disabledMediaType != -1 && rsi.disabledMediaId > 0)
-				out.writeWordSpaceSaver(Rspsi.getModelId(rsi.disabledMediaType, rsi.disabledMediaId));
+			if (rsi.modelType != -1 && rsi.modelID > 0)
+				writeSpaceSaver(out, Rspsi.getModelId(rsi.modelType, rsi.modelID));
 			else
-				out.writeWordBigEndian(0);						
+				out.write8(0);						
 
-			if (rsi.enabledMediaType != -1 && rsi.enabledMediaId > 0)
-				out.writeWordSpaceSaver(rsi.enabledMediaId);
+			if (rsi.activeModelType != -1 && rsi.activeModelID > 0)
+				writeSpaceSaver(out, rsi.activeModelID);
 			else
-				out.writeWordBigEndian(0);						
+				out.write8(0);						
 
-			if (rsi.disabledAnimation > 0)
-				out.writeWordSpaceSaver(rsi.disabledAnimation);
+			if (rsi.seqID > 0)
+				writeSpaceSaver(out, rsi.seqID);
 			else
-				out.writeWordBigEndian(0);						
+				out.write8(0);						
 
-			if (rsi.enabledAnimation > 0)
-				out.writeWordSpaceSaver(rsi.enabledAnimation);
+			if (rsi.activeSeqID > 0)
+				writeSpaceSaver(out, rsi.activeSeqID);
 			else
-				out.writeWordBigEndian(0);						
+				out.write8(0);						
 
-			out.writeWord(rsi.modelZoom);
-			out.writeWord(rsi.verticalRotation);
-			out.writeWord(rsi.horizontalRotation);
+			out.write16(rsi.modelZoom);
+			out.write16(rsi.modelPitch);
+			out.write16(rsi.modelYaw);
 
 		} else if (rsi.type == 7) {
-			out.writeWordBigEndian(rsi.centered ? 1 : 0);
-			out.writeWordBigEndian(rsi.fontId);
-			out.writeWordBigEndian(rsi.shadowed ? 1 : 0);
-			out.writeDWord(rsi.disabledColor);
-			out.writeWord(rsi.invSpritePadX);
-			out.writeWord(rsi.invSpritePadY);
-			out.writeWordBigEndian(rsi.inventoryInterface ? 1 : 0);
+			out.write8(rsi.center ? 1 : 0);
+			out.write8(rsi.fontID);
+			out.write8(rsi.shadow ? 1 : 0);
+			out.write32(rsi.color);
+			out.write16(rsi.inventoryMarginX);
+			out.write16(rsi.inventoryMarginY);
+			out.write8(rsi.inventoryInteractable ? 1 : 0);
 			for (int i = 0; i < 5; i++)
-				if (rsi.actions[i] != null)
-					out.writeString(rsi.actions[i]);
+				if (rsi.inventoryOptions[i] != null)
+					out.writeString(rsi.inventoryOptions[i]);
 				else
 					out.writeString("");
 		}
 
-		if (rsi.actionType == 2 || rsi.type == 2) {
-			out.writeString(rsi.selectedActionName);
+		if (rsi.optionType == 2 || rsi.type == 2) {
+			out.writeString(rsi.spellAction);
 			out.writeString(rsi.spellName);
-			out.writeWord(rsi.spellUsableOn);
+			out.write16(rsi.spellFlags);
 		}
 
 		if (rsi.type == 8) {
-			out.writeString(rsi.disabledText);
+			out.writeString(rsi.tooltip);
 //			out.writeString("");
 		}
 
-		if (rsi.actionType == 1 || rsi.actionType == 4 || rsi.actionType == 5 || rsi.actionType == 6)
-			out.writeString(rsi.tooltip);
+		if (rsi.optionType == 1 || rsi.optionType == 4 || rsi.optionType == 5 || rsi.optionType == 6)
+			out.writeString(rsi.option);
 		return out;
+	}
+
+
+	/* Loading, images and encoding */
+
+	/** Remembers the fonts and media archive that interfaces are drawn with. */
+	public static void init(BitmapFont[] fonts, FileArchive media) {
+		Rspsi.fonts = fonts;
+		Rspsi.media = media;
+	}
+
+	/**
+	 * Replaces every interface with the ones in a whole interface data file (the "data" entry
+	 * of the interface archive), keeping {@link #EXTRA_IDS} free IDs after them.
+	 */
+	public static void unpackAll(byte[] data) {
+		Buffer in = new Buffer(data);
+		int count = in.readU16();
+		IfType.instances = new IfType[count + EXTRA_IDS];
+		IfType.decode(in, fonts, media);
+	}
+
+	/** Reads interfaces from the buffer's position to its end, replacing any with the same IDs. */
+	public static void unpack(Buffer in) {
+		IfType.decode(in, fonts, media);
+	}
+
+	/** An image from the media archive, or null if it has no such image. */
+	public static Image24 cacheImage(String name, int index) {
+		return media == null ? null : IfType.getImage(index, media, name);
+	}
+
+	/**
+	 * A PNG from {@link #CUSTOM_IMAGE_DIR}, named by {@code name} (with or without
+	 * {@link #CUSTOM_PREFIX}), or null if it cannot be read. The index is not used.
+	 */
+	public static Image24 customImage(String name, int index) {
+		String file = name.replace(CUSTOM_PREFIX, "");
+		return customImages.computeIfAbsent(file, f -> loadImage(Path.of(CUSTOM_IMAGE_DIR, f + ".png")));
+	}
+
+	/** An image for an interface's image name and index: a custom PNG or one from the media archive. */
+	public static Image24 image(String name, int index) {
+		if (name == null || index == -1)
+			return null;
+		return name.startsWith(CUSTOM_PREFIX) ? customImage(name, index) : cacheImage(name, index);
+	}
+
+	/** Reads a PNG, GIF or JPEG file into an image, or returns null if it cannot be read. */
+	public static Image24 loadImage(Path file) {
+		try {
+			Image24 image = new Image24(Files.readAllBytes(file), Main.workspace);
+			return image.pixels == null ? null : image;
+		} catch (IOException e) {
+			System.err.println("Could not read image " + file + ": " + e);
+			return null;
+		}
+	}
+
+	/** Writes a value the way the interface format stores optional IDs: high byte + 1, then low byte. */
+	private static void writeSpaceSaver(Buffer out, int value) {
+		out.write8((value >> 8) + 1);
+		out.write8(value);
 	}
 
 }

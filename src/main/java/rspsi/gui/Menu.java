@@ -9,16 +9,13 @@ import javax.swing.*;
 
 
 import rspsi.*;
-import rspsi.client.Interface;
-import rspsi.client.client;
-import rspsi.client.sign.signlink;
+import client.IfType;
 import rspsi.gui.menu.*;
 
 import static rspsi.Main.workspace;
 import static rspsi.Rspsi.get;
 
 public class Menu extends JMenuBar implements ActionListener {
-	signlink signlink = new signlink();
 
 	private JButton refreshButton;
 

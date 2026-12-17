@@ -12,9 +12,10 @@ import javax.swing.tree.TreePath;
 
 import com.l2fprod.common.propertysheet.Property;
 
+import rspsi.InterfaceBean;
 import rspsi.Main;
 import rspsi.Rspsi;
-import rspsi.client.Interface;
+import client.IfType;
 import rspsi.gui.Workspace;
 
 public class Edit {
@@ -64,7 +65,7 @@ public class Edit {
             FileWriter fw = new FileWriter(file);
             BufferedWriter bw = new BufferedWriter(fw);
 
-            bw.write(Interface.interfaceCache.toString());
+            bw.write(IfType.instances.toString());
 
             bw.flush();
             bw.close();
@@ -88,7 +89,7 @@ public class Edit {
         	return;
 
         for (int abc = 0; abc < layers.length; abc++) {
-        	Interface rsi = Main.editingParents[abc];
+        	IfType rsi = Main.editingParents[abc];
         	int x = rsi.childX[layers[abc]];
         	int y = rsi.childY[layers[abc]];
 
@@ -163,7 +164,7 @@ public class Edit {
         	return;
 
         for (int abc = 0; abc < layers.length; abc++) {
-            Interface rsi = Main.editing[abc];
+            IfType rsi = Main.editing[abc];
             if (coords[0].startsWith("+"))
                 rsi.width += Integer.parseInt(coords[0].replace("+", ""));
             else if (coords[0].startsWith("-"))
@@ -185,7 +186,7 @@ public class Edit {
     	if (!doChecks("set bounds of", -1))
     		return;
 
-    	for (Interface rsi : Main.editing)
+    	for (IfType rsi : Main.editing)
     		if (rsi != null)
     			Rspsi.setBounds(rsi.id, rsi.type);
 
@@ -201,7 +202,7 @@ public class Edit {
         	return;
 
         for (int abc = 0; abc < Main.editing.length; abc++)
-            Main.editing[abc].setFontId(Integer.parseInt(input[0]));
+            new InterfaceBean(Main.editing[abc]).setFontId(Integer.parseInt(input[0]));
 
     	workspace.getPropSheet().update();
     	
@@ -224,19 +225,19 @@ public class Edit {
         switch (colorType) {
         case 0:
 	        for (int abc = 0; abc < Main.editing.length; abc++)
-	            Main.editing[abc].setDisabledColor(color);
+	            new InterfaceBean(Main.editing[abc]).setDisabledColor(color);
 	        break;
         case 1:
 	        for (int abc = 0; abc < Main.editing.length; abc++)
-	            Main.editing[abc].setEnabledColor(color);
+	            new InterfaceBean(Main.editing[abc]).setEnabledColor(color);
 	        break;
         case 2:
 	        for (int abc = 0; abc < Main.editing.length; abc++)
-	            Main.editing[abc].setMouseOverDisabledColor(color);
+	            new InterfaceBean(Main.editing[abc]).setMouseOverDisabledColor(color);
 	        break;
         case 3:
 	        for (int abc = 0; abc < Main.editing.length; abc++)
-	            Main.editing[abc].setMouseOverEnabledColor(color);
+	            new InterfaceBean(Main.editing[abc]).setMouseOverEnabledColor(color);
 	        break;
         }
 
@@ -275,7 +276,7 @@ public class Edit {
     	int to = Integer.parseInt(string[0]);
     	int stage = 0, stage2 = 0;
     	for (int abc = 0; abc < Main.editingLayers.length; abc++) {
-	    	Interface rsi = Main.editingParents[abc];
+	    	IfType rsi = Main.editingParents[abc];
 	        int from = Main.editingLayers[abc];
 	    	if (to == from)
 	    		return;
@@ -283,7 +284,7 @@ public class Edit {
 	    		workspace.promptForNotice("Destination layer must be greater than -1.");
 	    		return;
 	    	}
-	    	if (to >= rsi.children.length) {
+	    	if (to >= rsi.childID.length) {
 	    		workspace.promptForNotice("Destination layer must not exceed container size.");
 	    		return;
 			}
@@ -315,7 +316,7 @@ public class Edit {
 
     	int stage = 0;
     	for (int abc = 0; abc < Main.editingLayers.length; abc++) {
-        	int to = Main.editingParents[abc].children.length - 1;
+        	int to = Main.editingParents[abc].childID.length - 1;
 	        int from = Main.editingLayers[abc];
 	    	if (to == from)
 	    		return;
@@ -327,7 +328,7 @@ public class Edit {
     		stage++;
     	}
 
-    	workspace.getTree().updateTree(Main.editingParents[0].children.length - 1);
+    	workspace.getTree().updateTree(Main.editingParents[0].childID.length - 1);
     }
 
     public void duplicate() {
@@ -343,22 +344,24 @@ public class Edit {
     	    	int id = Integer.parseInt(input[0]);
 	    		int layer = Main.editingLayers[abc] + 1;
 
-	    		Interface parent = Main.editingParents[abc];
-	    		Interface dup = Main.editing[abc];
+	    		IfType parent = Main.editingParents[abc];
+	    		IfType dup = Main.editing[abc];
 
 //	    		Rspsi.create(id, dup.type);
 //			        BeanInfo beanInfo = Introspector.getBeanInfo(RSInterface.class);
 		
-	    		Interface rsi = Interface.interfaceCache[id] = new Interface();
+	    		IfType rsi = IfType.instances[id] = new IfType();
+	    		rsi.delegateHover = -1;
 
+				InterfaceBean from = new InterfaceBean(dup), to = new InterfaceBean(rsi);
 				for (Property property : workspace.getPropSheet().getPropSheet().getProperties()) {
-					property.readFromObject(dup);
+					property.readFromObject(from);
 					if (property != null)
-						property.writeToObject(rsi);
+						property.writeToObject(to);
 				}
 
 	    		rsi.id = id;
-//	    		rsi.parentId = id;
+//	    		rsi.parentID = id;
 //		    		RSInterface.interfaceCache[id].type = dup.type;
 	
 				Rspsi.appendChild(layer, new int[] { id, parent.childX[layer - 1 + abc], parent.childY[layer - 1 + abc] }, parent);

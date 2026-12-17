@@ -8,6 +8,12 @@ and runs on JDK 27; if it isn't installed, Gradle downloads it automatically.
     ./gradlew run      # launch the editor from the project root
     ./gradlew build    # compile and produce build/libs/ and build/distributions/
 
+# Code layout
+* `src/main/java/client/` - the game client (from the old_scape project). The editor runs it
+  offline (`Game.offline`), embedded in its window, reading everything from `.file_store/.cache/`.
+* `src/main/java/rspsi/` - the editor: `rspsi.gui.Workspace` is the window and extends the
+  client's `Game`; `rspsi.Rspsi` creates, loads and saves interfaces (`client.IfType`).
+
 # Features & what they do.
 
 ## CHATBOX COMMANDS:

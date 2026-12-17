@@ -2,7 +2,7 @@ package rspsi.gui;
 
 import rspsi.Main;
 import rspsi.Rspsi;
-import rspsi.client.Interface;
+import client.IfType;
 
 import java.io.File;
 import java.io.IOException;
@@ -33,7 +33,7 @@ public class SaveChanges {
 
         String filePath = new File(selectedPath, getCurrentDateTime() + "_exported_file.rsi").getAbsolutePath();
         try {
-            Rspsi.export(filePath, type == 0 ? new Interface[]{Main.topParent} : Main.editing);
+            Rspsi.export(filePath, type == 0 ? new IfType[]{Main.topParent} : Main.editing);
             System.out.println("File exported to: " + filePath);
             return true;
         } catch (IOException | RuntimeException e) {

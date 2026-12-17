@@ -33,10 +33,21 @@ public class IfType {
         imageCache = new LruCache<>(500);
         Buffer in = new Buffer(config.read("data"));
 
-        int parentID = -1;
         int count = in.readU16();
 
         instances = new IfType[count];
+
+        decode(in, fonts, media);
+        imageCache = null;
+    }
+
+    /**
+     * Reads interface definitions from the buffer's position to its end into {@link #instances},
+     * which must already be big enough for their IDs. Used by {@link #unpack}, and by tools that
+     * load interfaces from a file. Fonts and media may be null, to skip resolving them.
+     */
+    public static void decode(Buffer in, BitmapFont[] fonts, FileArchive media) {
+        int parentID = -1;
 
         while (in.position < in.data.length) {
             int id = in.readU16();
@@ -116,6 +127,8 @@ public class IfType {
                 iface.inventorySlotOffsetX = new int[20];
                 iface.inventorySlotOffsetY = new int[20];
                 iface.inventorySlotImage = new Image24[20];
+                iface.inventorySlotImageName = new String[20];
+                iface.inventorySlotImageIndex = new int[20];
 
                 for (int slot = 0; slot < 20; slot++) {
                     if (in.readU8() == 1) {
@@ -123,9 +136,13 @@ public class IfType {
                         iface.inventorySlotOffsetY[slot] = in.read16();
                         String imageName = in.readString();
 
-                        if ((media != null) && (imageName.length() > 0)) {
+                        if (imageName.length() > 0) {
                             int imageID = imageName.lastIndexOf(",");
-                            iface.inventorySlotImage[slot] = getImage(Integer.parseInt(imageName.substring(imageID + 1)), media, imageName.substring(0, imageID));
+                            iface.inventorySlotImageName[slot] = imageName.substring(0, imageID);
+                            iface.inventorySlotImageIndex[slot] = Integer.parseInt(imageName.substring(imageID + 1));
+                            if (media != null) {
+                                iface.inventorySlotImage[slot] = getImage(iface.inventorySlotImageIndex[slot], media, iface.inventorySlotImageName[slot]);
+                            }
                         }
                     }
                 }
@@ -147,6 +164,7 @@ public class IfType {
             if ((iface.type == TYPE_TEXT) || (iface.type == TYPE_UNUSED)) {
                 iface.center = in.readU8() == 1;
                 int fontID = in.readU8();
+                iface.fontID = fontID;
                 if (fonts != null) {
                     iface.font = fonts[fontID];
                 }
@@ -170,14 +188,22 @@ public class IfType {
 
             if (iface.type == TYPE_IMAGE) {
                 String s = in.readString();
-                if ((media != null) && (s.length() > 0)) {
+                if (s.length() > 0) {
                     int comma = s.lastIndexOf(",");
-                    iface.image = getImage(Integer.parseInt(s.substring(comma + 1)), media, s.substring(0, comma));
+                    iface.imageName = s.substring(0, comma);
+                    iface.imageIndex = Integer.parseInt(s.substring(comma + 1));
+                    if (media != null) {
+                        iface.image = getImage(iface.imageIndex, media, iface.imageName);
+                    }
                 }
                 s = in.readString();
-                if ((media != null) && (s.length() > 0)) {
+                if (s.length() > 0) {
                     int comma = s.lastIndexOf(",");
-                    iface.activeImage = getImage(Integer.parseInt(s.substring(comma + 1)), media, s.substring(0, comma));
+                    iface.activeImageName = s.substring(0, comma);
+                    iface.activeImageIndex = Integer.parseInt(s.substring(comma + 1));
+                    if (media != null) {
+                        iface.activeImage = getImage(iface.activeImageIndex, media, iface.activeImageName);
+                    }
                 }
             }
 
@@ -218,6 +244,7 @@ public class IfType {
                 iface.inventorySlotObjCount = new int[iface.width * iface.height];
                 iface.center = in.readU8() == 1;
                 int fontID = in.readU8();
+                iface.fontID = fontID;
                 if (fonts != null) {
                     iface.font = fonts[fontID];
                 }
@@ -235,14 +262,18 @@ public class IfType {
                 }
             }
 
-            if (iface.type == 8) {
-                iface.spellAction = in.readString();
-            }
-
             if ((iface.optionType == OPTION_TYPE_SPELL) || (iface.type == TYPE_INVENTORY)) {
                 iface.spellAction = in.readString();
                 iface.spellName = in.readString();
                 iface.spellFlags = in.readU16();
+            }
+
+            // In the 317 format a tooltip's text follows the spell fields.
+            if (iface.type == 8) {
+                iface.tooltip = in.readString();
+                if (iface.spellAction == null) {
+                    iface.spellAction = iface.tooltip;
+                }
             }
 
             if ((iface.optionType == OPTION_TYPE_STANDARD) || (iface.optionType == OPTION_TYPE_TOGGLE) || (iface.optionType == OPTION_TYPE_SELECT) || (iface.optionType == OPTION_TYPE_CONTINUE)) {
@@ -261,10 +292,13 @@ public class IfType {
                 }
             }
         }
-        imageCache = null;
     }
 
     public static Image24 getImage(int id, FileArchive media, String name) {
+        if (imageCache == null) {
+            // unpack() drops the cache once done; images looked up later get a new one.
+            imageCache = new LruCache<>(500);
+        }
         long uid = (StringUtil.hashCode(name) << 8) + (long) id;
         Image24 image = imageCache.get(uid);
 
@@ -294,6 +328,9 @@ public class IfType {
     public int activeColor;
     public int activeHoverColor;
     public Image24 activeImage;
+    /** The media archive name and index {@link #activeImage} was read from, or null and 0. */
+    public String activeImageName;
+    public int activeImageIndex;
     public int activeModelType;
     public int activeModelID;
     public int activeSeqID;
@@ -307,6 +344,8 @@ public class IfType {
     public int delegateHover;
     public boolean fill;
     public BitmapFont font;
+    /** The index of {@link #font} in the font list passed to {@link #unpack}. */
+    public int fontID;
     public int height;
     /**
      * Hides this component. Only works for parent components by default.
@@ -317,6 +356,9 @@ public class IfType {
     public int hoverColor;
     public int id;
     public Image24 image;
+    /** The media archive name and index {@link #image} was read from, or null and 0. */
+    public String imageName;
+    public int imageIndex;
     public boolean inventoryDraggable;
     public int inventoryMarginX;
     public int inventoryMarginY;
@@ -324,6 +366,9 @@ public class IfType {
     public String[] inventoryOptions;
     public int[] inventorySlotObjCount;
     public Image24[] inventorySlotImage;
+    /** The media archive name and index of each {@link #inventorySlotImage}. */
+    public String[] inventorySlotImageName;
+    public int[] inventorySlotImageIndex;
     public int[] inventorySlotObjID;
     public int[] inventorySlotOffsetX;
     public int[] inventorySlotOffsetY;
@@ -349,6 +394,11 @@ public class IfType {
     public int spellFlags;
     public String spellName;
     public String text;
+    /**
+     * A type 8 (tooltip) interface's text. Also put in {@link #spellAction}, which a spell's
+     * action name can replace; this keeps the original.
+     */
+    public String tooltip;
     public byte transparency;
     public int type;
     public int width;

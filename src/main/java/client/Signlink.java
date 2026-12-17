@@ -17,6 +17,11 @@ public class Signlink implements Runnable {
     public static String dnsreq = null;
     public static String dns = null;
     public static boolean reporterror = true;
+    /**
+     * Where to keep the cache, ending in a slash. When null (the default) the client picks a
+     * {@code .file_store_<storeid>} folder itself; see {@link #findcachedir()}.
+     */
+    public static String cacheDirectory = null;
 
     public static void startpriv() {
         threadliveid = (int) (Math.random() * 99999999D);
@@ -41,6 +46,10 @@ public class Signlink implements Runnable {
     }
 
     public static String findcachedir() {
+        if (cacheDirectory != null) {
+            new File(cacheDirectory).mkdirs();
+            return cacheDirectory.endsWith("/") ? cacheDirectory : cacheDirectory + "/";
+        }
         String[] as = {"c:/windows/", "c:/winnt/", "d:/windows/", "d:/winnt/", "e:/windows/", "e:/winnt/", "f:/windows/", "f:/winnt/", "c:/", System.getProperty("user.home") + "/", "/tmp/", "", "c:/rscache", "/rscache"};
         if ((storeid < 32) || (storeid > 34)) {
             storeid = 32;

@@ -6,9 +6,10 @@ import java.io.IOException;
 import javax.swing.*;
 
 import com.jagex.cache.Archive;
+import client.Buffer;
+import client.FileStore;
+import client.IfType;
 import rspsi.*;
-import rspsi.client.*;
-import rspsi.client.stream.Stream;
 import rspsi.gui.*;
 import rspsi.io.FileOperations;
 
@@ -34,7 +35,7 @@ public class File {
 				continue stages;
     		}
 
-    		Interface rsi = Interface.interfaceCache[id];
+    		IfType rsi = IfType.instances[id];
 			if (rsi == null) {
 				Rspsi.container(id, 512, 334);
 				Main.load(id);
@@ -66,18 +67,18 @@ public class File {
     		return;
     	}
 
-    	Interface rsi = Interface.interfaceCache[id];
+    	IfType rsi = IfType.instances[id];
     	if (rsi == null)
 			workspace.promptForNotice("Interface is null, cannot load.");
     	else if (rsi.type != 0) {
     		workspace.promptForNotice("Must load a parent/container.\nLoaded parent of " + id + ".");
-			Main.load(rsi.parentId);
+			Main.load(rsi.parentID);
     	} else
     		Main.load(id);
     }
 
     public void fromFile() {
-		final JFileChooser fc = new FileChooser(workspace.frame, Main.referenceDir, "Open File...");
+		final JFileChooser fc = new FileChooser(workspace.getFrame(), Main.referenceDir, "Open File...");
         fc.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent evt) {
 
@@ -89,7 +90,7 @@ public class File {
 					workspace.clearAllInterfaces();
 					byte[] data = FileOperations.readFile(path);
 					//do some checks?
-					Rspsi.unpack(new Stream(data), Rspsi.textDrawingAreas_rsi, Rspsi.archive_rsi);
+					Rspsi.unpackAll(data);
 					Main.browseDir = fc.getSelectedFile().getParentFile().getAbsolutePath();
 				}
 
@@ -100,7 +101,7 @@ public class File {
     }
 
     public void importRsi() {
-		final JFileChooser fc = new FileChooser(workspace.frame, Main.referenceDir, "Import Interface...");
+		final JFileChooser fc = new FileChooser(workspace.getFrame(), Main.referenceDir, "Import Interface...");
         fc.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent evt) {
 
@@ -111,8 +112,8 @@ public class File {
 					byte[] data = FileOperations.readFile(path);
 					//do some checks?
 
-					Stream stream = new Stream(data);
-					int id = stream.readUnsignedWord();
+					Buffer stream = new Buffer(data);
+					int id = stream.readU16();
 					Rspsi.unpack(stream);
 
 					Main.load(id);
@@ -131,9 +132,17 @@ public class File {
 			return;
 		}
 		try {
-			Archive archive = new Archive(workspace.cache.getFile(0, 3));
+			// Archive 3 of the cache's first store is the interface archive.
+			FileStore archives = workspace.filestores[0];
+			if (archives == null)
+				throw new IOException("The cache is not open");
+			Archive archive = new Archive(archives.read(3));
 			archive.updateEntry("data", Rspsi.toData());
-			workspace.cache.putFile(0, 3, archive.recompile());
+			byte[] packed = archive.recompile();
+			// As FileStore.write does: overwrite in place, or else append it as a new chain.
+			if (!archives.write(packed, 3, packed.length, true)
+					&& !archives.write(packed, 3, packed.length, false))
+				throw new IOException("Could not write the interface archive to the cache");
 		} catch (IOException e) {
 			workspace.promptForNotice("Error: " + e.getMessage());
 			e.printStackTrace();
@@ -146,7 +155,7 @@ public class File {
 			return;
 		}
 
-    	final JFileChooser fc = new FileChooser(workspace.frame, Main.referenceDir, "Save File...");
+    	final JFileChooser fc = new FileChooser(workspace.getFrame(), Main.referenceDir, "Save File...");
 		fc.setDialogType(JFileChooser.SAVE_DIALOG);
         fc.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent evt) {
@@ -175,7 +184,7 @@ public class File {
 			return;
 		}
 
-    	final JFileChooser fc = new FileChooser(workspace.frame, Main.referenceDir, "Export Interface...");
+    	final JFileChooser fc = new FileChooser(workspace.getFrame(), Main.referenceDir, "Export Interface...");
 		fc.setDialogType(JFileChooser.SAVE_DIALOG);
         fc.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent evt) {
@@ -184,7 +193,7 @@ public class File {
 					String path = fc.getSelectedFile().getAbsolutePath();
 					path += !path.toLowerCase().endsWith(".rsi") ? ".rsi" : "";
 					try {
-						Rspsi.export(path, type == 0 ? new Interface[] { Main.topParent } : Main.editing);
+						Rspsi.export(path, type == 0 ? new IfType[] { Main.topParent } : Main.editing);
 						Main.browseDir = fc.getSelectedFile().getParentFile().getAbsolutePath();
 					} catch (IOException e) {
 						e.printStackTrace();

@@ -30,6 +30,13 @@ public class Game extends GameShell {
     public static final int MAX_PLAYER_COUNT = 2048;
     public static final int LOCAL_PLAYER_INDEX = 2047;
     public static int nodeID = 10;
+    /**
+     * Runs without a server, for tools that use the client to show interfaces. Everything is read
+     * from the cache (archive checksums are not checked, and files the cache lacks are treated as
+     * missing rather than downloaded), and nothing is sent. Set before {@link #load}; enter the
+     * game with {@link #startOffline}.
+     */
+    public static boolean offline = false;
     public static int portOffset;
     public static boolean members = true;
     public static boolean lowmem;
@@ -682,6 +689,10 @@ public class Game extends GameShell {
     public int baseZ;
     public int bytesIn;
     public int bytesOut;
+    /** The interface fonts, in font ID order: plain 11, plain 12, bold 12 and quill 8. */
+    public BitmapFont[] fonts;
+    /** The "2d graphics" archive that interface images are read from. */
+    public FileArchive archiveMedia;
     public BitmapFont fontPlain11;
     public BitmapFont fontPlain12;
     public BitmapFont fontBold12;
@@ -731,26 +742,32 @@ public class Game extends GameShell {
         started = true;
 
         if (Signlink.cache_dat != null) {
+            // Offline, the cache may come from a later revision with bigger files (a 377 config
+            // archive is over 500 kB), so allow any size the index can record.
+            int maxFileSize = offline ? 0xffffff : 500000;
             for (int i = 0; i < 5; i++) {
-                filestores[i] = new FileStore(500000, Signlink.cache_dat, Signlink.cache_idx[i], i + 1);
+                filestores[i] = new FileStore(maxFileSize, Signlink.cache_dat, Signlink.cache_idx[i], i + 1);
             }
         }
 
         try {
-            loadArchiveChecksums();
+            if (!offline) {
+                loadArchiveChecksums();
+            }
 
             archiveTitle = loadArchive(1, "title screen", "title", archiveChecksum[1], 25);
             fontPlain11 = new BitmapFont(archiveTitle, "p11_full", false);
             fontPlain12 = new BitmapFont(archiveTitle, "p12_full", false);
             fontBold12 = new BitmapFont(archiveTitle, "b12_full", false);
             fontQuill8 = new BitmapFont(archiveTitle, "q8_full", true);
+            fonts = new BitmapFont[]{fontPlain11, fontPlain12, fontBold12, fontQuill8};
 
             loadTitleBackground();
             loadTitleImages();
 
             FileArchive archiveConfig = loadArchive(2, "config", "config", archiveChecksum[2], 30);
             FileArchive archiveInterface = loadArchive(3, "interface", "interface", archiveChecksum[3], 35);
-            FileArchive archiveMedia = loadArchive(4, "2d graphics", "media", archiveChecksum[4], 40);
+            archiveMedia = loadArchive(4, "2d graphics", "media", archiveChecksum[4], 40);
             FileArchive archiveTextures = loadArchive(6, "textures", "textures", archiveChecksum[6], 45);
             FileArchive archiveWordenc = loadArchive(7, "chat system", "wordenc", archiveChecksum[7], 50);
             FileArchive archiveSounds = loadArchive(8, "sound effects", "sounds", archiveChecksum[8], 55);
@@ -1048,7 +1065,7 @@ public class Game extends GameShell {
             }
 
             drawProgress(95, "Unpacking interfaces");
-            IfType.unpack(archiveInterface, new BitmapFont[]{fontPlain11, fontPlain12, fontBold12, fontQuill8}, archiveMedia);
+            IfType.unpack(archiveInterface, fonts, archiveMedia);
 
             drawProgress(100, "Preparing game engine");
 
@@ -4109,9 +4126,11 @@ public class Game extends GameShell {
             idleTimeout--;
         }
 
-        for (int j = 0; j < 5; j++) {
-            if (!read()) {
-                break;
+        if (!offline) {
+            for (int j = 0; j < 5; j++) {
+                if (!read()) {
+                    break;
+                }
             }
         }
 
@@ -4124,10 +4143,12 @@ public class Game extends GameShell {
         updateTemporaryLocs();
         updateAudio();
 
-        idleNetCycles++;
+        if (!offline) {
+            idleNetCycles++;
 
-        if (idleNetCycles > 750) {
-            tryReconnect();
+            if (idleNetCycles > 750) {
+                tryReconnect();
+            }
         }
 
         updatePlayers();
@@ -4188,8 +4209,47 @@ public class Game extends GameShell {
 
         updateCamera();
         handleInputKey();
-        updateIdleCycles();
-        updateNetwork();
+
+        if (offline) {
+            out.position = 0; // there is no server to send packets to
+        } else {
+            updateIdleCycles();
+            updateNetwork();
+        }
+    }
+
+    /**
+     * Enters the game without a server (see {@link #offline}), with an empty scene, so that
+     * interfaces can be shown in the viewport, sidebar and chat areas. Call on the game loop
+     * thread once {@link #load} has finished.
+     */
+    public void startOffline() {
+        // Packets are still written (and dropped each tick), and writing needs a cipher.
+        out.random = new IsaacRandom(new int[4]);
+        rights = 2;
+        resetGameState();
+        // Stand in the middle of the (empty) scene, with the camera on the player, as the
+        // server would place us.
+        localPlayer.move(52, 52, true);
+        orbitCameraX = localPlayer.x + cameraAnticheatOffsetX;
+        orbitCameraZ = localPlayer.z + cameraAnticheatOffsetZ;
+        sceneState = 2;
+    }
+
+    /**
+     * Called when the player presses enter on typed chat, before it is sent. Return true to
+     * handle it locally instead, which clears the input and sends nothing. Does nothing by default.
+     */
+    protected boolean handleClientCommand(String command) {
+        return false;
+    }
+
+    /**
+     * Called after a parent interface and its children have been drawn at ({@code x}, {@code y}),
+     * scrolled by {@code scrollY}, while the drawing bounds still clip to the parent. Lets tools
+     * draw on top of an interface. Does nothing by default.
+     */
+    protected void drawInterfaceOverlay(IfType parent, int x, int y, int scrollY) {
     }
 
     private void updateCamera() {
@@ -4589,6 +4649,13 @@ public class Game extends GameShell {
             }
         } catch (RuntimeException e) {
             Log.warn("Could not read archive " + fileId + " from the cache; downloading it", e);
+        }
+
+        if (offline) {
+            if (data == null) {
+                throw new IOException("The " + caption + " archive is missing from the cache");
+            }
+            return new FileArchive(data);
         }
 
         if (data != null) {
@@ -5898,6 +5965,12 @@ public class Game extends GameShell {
         }
 
         /*Carriage Return*/
+        if (((key == 13) || (key == KeyEvent.VK_ENTER)) && (chatTyped.length() > 0) && handleClientCommand(chatTyped)) {
+            chatTyped = "";
+            redrawChatback = true;
+            return;
+        }
+
         if (((key == 13) || (key == KeyEvent.VK_ENTER)) && (chatTyped.length() > 0)) {
             if (rights == 2) {
                 if (chatTyped.equals("::clientdrop")) {
@@ -6868,6 +6941,93 @@ public class Game extends GameShell {
         return (finalRB + finalG) >> 8;
     }
 
+    /**
+     * Puts the client into a fresh in-game state, as after logging in: clears the players, NPCs,
+     * scene objects, chat and open interfaces. Used by {@link #login} and {@link #startOffline}.
+     */
+    private void resetGameState() {
+        prevMousePressTime = 0L;
+        lastWriteDuplicates = 0;
+        mouseRecorder.length = 0;
+        super.focused = true;
+        _focused = true;
+        ingame = true;
+        out.position = 0;
+        in.position = 0;
+        packetType = -1;
+        lastPacketType0 = -1;
+        lastPacketType1 = -1;
+        lastPacketType2 = -1;
+        packetSize = 0;
+        idleNetCycles = 0;
+        systemUpdateTimer = 0;
+        idleTimeout = 0;
+        hintType = 0;
+        menuSize = 0;
+        menuVisible = false;
+        super.idleCycles = 0;
+        Arrays.fill(messageText, null);
+        objSelected = 0;
+        spellSelected = 0;
+        sceneState = 0;
+        waveCount = 0;
+        cameraAnticheatOffsetX = (int) (Math.random() * 100D) - 50;
+        cameraAnticheatOffsetZ = (int) (Math.random() * 110D) - 55;
+        cameraAnticheatAngle = (int) (Math.random() * 80D) - 40;
+        minimapAnticheatAngle = (int) (Math.random() * 120D) - 60;
+        minimapZoom = (int) (Math.random() * 30D) - 20;
+        orbitCameraYaw = ((int) (Math.random() * 20D) - 10) & 0x7ff;
+        minimapState = 0;
+        minimapLevel = -1;
+        flagSceneTileX = 0;
+        flagSceneTileZ = 0;
+        playerCount = 0;
+        npcCount = 0;
+        for (int i = 0; i < MAX_PLAYER_COUNT; i++) {
+            players[i] = null;
+            playerAppearanceBuffer[i] = null;
+        }
+        for (int i = 0; i < 16384; i++) {
+            npcs[i] = null;
+        }
+        localPlayer = players[LOCAL_PLAYER_INDEX] = new PlayerEntity();
+        projectiles.clear();
+        spotanims.clear();
+        for (int level = 0; level < 4; level++) {
+            for (int x = 0; x < 104; x++) {
+                for (int z = 0; z < 104; z++) {
+                    levelObjStacks[level][x][z] = null;
+                }
+            }
+        }
+        temporaryLocs = new DoublyLinkedList();
+        friendlistStatus = 0;
+        friendCount = 0;
+        stickyChatInterfaceID = -1;
+        chatInterfaceID = -1;
+        viewportInterfaceID = -1;
+        sidebarInterfaceID = -1;
+        viewportOverlayInterfaceID = -1;
+        pressedContinueOption = false;
+        selectedTab = 3;
+        chatbackInputType = 0;
+        menuVisible = false;
+        showSocialInput = false;
+        modalMessage = null;
+        multizone = 0;
+        flashingTab = -1;
+        designGenderMale = true;
+        validateCharacterDesign();
+        for (int i = 0; i < 5; i++) {
+            designColors[i] = 0;
+        }
+        for (int i = 0; i < 5; i++) {
+            playerOptions[i] = null;
+            playerOptionPushDown[i] = false;
+        }
+        prepareGameScreen();
+    }
+
     public void login(String username, String password, boolean reconnect) {
         try {
             if (!reconnect) {
@@ -6953,86 +7113,7 @@ public class Game extends GameShell {
                 case 2 -> {
                     rights = connection.read();
                     flagged = connection.read() == 1;
-                    prevMousePressTime = 0L;
-                    lastWriteDuplicates = 0;
-                    mouseRecorder.length = 0;
-                    super.focused = true;
-                    _focused = true;
-                    ingame = true;
-                    out.position = 0;
-                    in.position = 0;
-                    packetType = -1;
-                    lastPacketType0 = -1;
-                    lastPacketType1 = -1;
-                    lastPacketType2 = -1;
-                    packetSize = 0;
-                    idleNetCycles = 0;
-                    systemUpdateTimer = 0;
-                    idleTimeout = 0;
-                    hintType = 0;
-                    menuSize = 0;
-                    menuVisible = false;
-                    super.idleCycles = 0;
-                    Arrays.fill(messageText, null);
-                    objSelected = 0;
-                    spellSelected = 0;
-                    sceneState = 0;
-                    waveCount = 0;
-                    cameraAnticheatOffsetX = (int) (Math.random() * 100D) - 50;
-                    cameraAnticheatOffsetZ = (int) (Math.random() * 110D) - 55;
-                    cameraAnticheatAngle = (int) (Math.random() * 80D) - 40;
-                    minimapAnticheatAngle = (int) (Math.random() * 120D) - 60;
-                    minimapZoom = (int) (Math.random() * 30D) - 20;
-                    orbitCameraYaw = ((int) (Math.random() * 20D) - 10) & 0x7ff;
-                    minimapState = 0;
-                    minimapLevel = -1;
-                    flagSceneTileX = 0;
-                    flagSceneTileZ = 0;
-                    playerCount = 0;
-                    npcCount = 0;
-                    for (int i = 0; i < MAX_PLAYER_COUNT; i++) {
-                        players[i] = null;
-                        playerAppearanceBuffer[i] = null;
-                    }
-                    for (int i = 0; i < 16384; i++) {
-                        npcs[i] = null;
-                    }
-                    localPlayer = players[LOCAL_PLAYER_INDEX] = new PlayerEntity();
-                    projectiles.clear();
-                    spotanims.clear();
-                    for (int level = 0; level < 4; level++) {
-                        for (int x = 0; x < 104; x++) {
-                            for (int z = 0; z < 104; z++) {
-                                levelObjStacks[level][x][z] = null;
-                            }
-                        }
-                    }
-                    temporaryLocs = new DoublyLinkedList();
-                    friendlistStatus = 0;
-                    friendCount = 0;
-                    stickyChatInterfaceID = -1;
-                    chatInterfaceID = -1;
-                    viewportInterfaceID = -1;
-                    sidebarInterfaceID = -1;
-                    viewportOverlayInterfaceID = -1;
-                    pressedContinueOption = false;
-                    selectedTab = 3;
-                    chatbackInputType = 0;
-                    menuVisible = false;
-                    showSocialInput = false;
-                    modalMessage = null;
-                    multizone = 0;
-                    flashingTab = -1;
-                    designGenderMale = true;
-                    validateCharacterDesign();
-                    for (int i = 0; i < 5; i++) {
-                        designColors[i] = 0;
-                    }
-                    for (int i = 0; i < 5; i++) {
-                        playerOptions[i] = null;
-                        playerOptionPushDown[i] = false;
-                    }
-                    prepareGameScreen();
+                    resetGameState();
                     return;
                 }
                 case 3 -> {
@@ -8647,6 +8728,7 @@ public class Game extends GameShell {
                 drawInterfaceInventoryText(x, y, child);
             }
         }
+        drawInterfaceOverlay(parent, px, py, scrollY);
         Draw2D.setBounds(left, top, right, bottom);
     }
 
