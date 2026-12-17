@@ -44,6 +44,9 @@ public class Workspace extends Game {
     /** The game image size. */
     private static final int GAME_WIDTH = 765;
     private static final int GAME_HEIGHT = 503;
+    /** The viewport size, which most screen interfaces are made for. */
+    private static final int VIEWPORT_WIDTH = 512;
+    private static final int VIEWPORT_HEIGHT = 334;
 
     /** Colour of the outline around the selected objects (View > Outline). */
     private static final int OUTLINE_COLOR = 0xeeeeee;
@@ -207,19 +210,26 @@ public class Workspace extends Game {
         if (iface == null) {
             return;
         }
-        // As the editor always has: a screen-sized parent is stretched over the whole game.
-        if ((iface.width == 512) && (iface.height == 334) && (iface.type == IfType.TYPE_PARENT)) {
+        // A viewport-sized parent is stretched over the whole game. A copy is drawn, so the
+        // interface itself (and what is saved) keeps its size.
+        if ((iface.width == VIEWPORT_WIDTH) && (iface.height == VIEWPORT_HEIGHT) && (iface.type == IfType.TYPE_PARENT)) {
+            iface = Interfaces.copy(iface, iface.id);
             iface.width = GAME_WIDTH;
             iface.height = GAME_HEIGHT;
         }
         drawParentInterface(iface, 0, 10, 0);
     }
 
-    /** Draws the reference image, and the outline and shading of the selected objects. */
+    /**
+     * Draws the reference image, and the outline and shading of the selected objects. Interfaces
+     * are matched by ID, since the parent drawn may be a stretched copy (see
+     * {@link #drawFullscreenInterface}).
+     */
     @Override
     protected void drawInterfaceOverlay(IfType parent, int x, int y, int scrollY) {
         Image24 reference = Editor.reference;
-        if (Editor.showReference && (reference != null) && (parent == Editor.topParent)) {
+        IfType topParent = Editor.topParent;
+        if (Editor.showReference && (reference != null) && (topParent != null) && (parent.id == topParent.id)) {
             reference.draw(x, y, REFERENCE_ALPHA);
         }
 
@@ -229,7 +239,7 @@ public class Workspace extends Game {
 
         for (Selected selected : Editor.selection) {
             IfType component = selected.component();
-            if ((selected.parent() != parent) || (component == null)) {
+            if ((selected.parent() == null) || (selected.parent().id != parent.id) || (component == null)) {
                 continue;
             }
 

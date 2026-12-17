@@ -2,6 +2,9 @@ package rspsi.gui.action;
 
 import java.awt.Color;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
 import javax.swing.JColorChooser;
@@ -209,13 +212,20 @@ public class EditActions {
         workspace.layerTree.update();
     }
 
-    /** Edit > Layer > Move To...: the selected layers go to a layer. */
+    /**
+     * Edit > Layer > Move To...: the selected layers go to a layer, or, for "+n" or "-n", each
+     * moves n layers up or down.
+     */
     public void moveTo() {
         if (!check("move", Check.LAYERS)) {
             return;
         }
         String[] input = workspace.promptForNumbers("Move Layer To", new String[]{"Layer: (use +/- for relative movement)"}, Workspace.RELATIVE);
         if (input == null) {
+            return;
+        }
+        if (input[0].startsWith("+") || input[0].startsWith("-")) {
+            moveBy(Integer.parseInt(input[0]));
             return;
         }
 
@@ -255,6 +265,37 @@ public class EditActions {
                 Interfaces.moveChild(parent, from - stage, to - parentStage);
             }
             stage++;
+        }
+        workspace.layerTree.update();
+    }
+
+    /**
+     * Moves each selected layer {@code delta} layers (up for positive). Nothing moves if any layer
+     * would leave its container. Layers are moved from the far end of the move first, so each
+     * lands {@code delta} from where it was and the selected layers keep their order.
+     */
+    private void moveBy(int delta) {
+        if (delta == 0) {
+            return;
+        }
+        List<Selected> selection = Editor.selection;
+        for (Selected selected : selection) {
+            int to = selected.layer() + delta;
+            int last = selected.parent().childID.length - 1;
+            if ((to < 0) || (to > last)) {
+                workspace.showMessage("Moving layer " + selected.layer() + " by " + delta
+                    + " would take it outside its container (layers 0 to " + last + ").");
+                return;
+            }
+        }
+
+        List<Selected> order = new ArrayList<>(selection);
+        order.sort(Comparator.comparingInt(Selected::layer));
+        if (delta > 0) {
+            Collections.reverse(order);
+        }
+        for (Selected selected : order) {
+            Interfaces.moveChild(selected.parent(), selected.layer(), selected.layer() + delta);
         }
         workspace.layerTree.update();
     }
