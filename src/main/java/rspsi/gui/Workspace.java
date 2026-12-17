@@ -122,11 +122,32 @@ public class Workspace extends Game implements ActionListener {
         localPlayer.name = "Command";
     }
 
+    /**
+     * Updates the game under {@link Rspsi#LOCK}. A failure (from interface data the editor has
+     * left inconsistent) is logged and the tick skipped, instead of ending the game loop, which
+     * would unload the client and leave the preview dead.
+     */
     @Override
     public void update() throws IOException {
-        super.update();
-        if (magnifier != null && Main.magnifierOpen && loopCycle % 20 < 5)
-            magnifier.paint();
+        synchronized (Rspsi.LOCK) {
+            try {
+                super.update();
+            } catch (RuntimeException | StackOverflowError e) {
+                reportFrameError("update", e);
+            }
+        }
+    }
+
+    /** The last frame error reported, so a failure repeating every frame is logged once. */
+    private String lastFrameError;
+
+    private void reportFrameError(String stage, Throwable e) {
+        String message = stage + ": " + e;
+        if (!message.equals(lastFrameError)) {
+            lastFrameError = message;
+            System.err.println("Could not " + stage + " the preview; skipping the frame.");
+            e.printStackTrace();
+        }
     }
 
     /** Chat commands starting with "/" are the editor's and are never sent. */
@@ -169,9 +190,20 @@ public class Workspace extends Game implements ActionListener {
         }
     }
 
-    /** Draws the Fullscreen region over the whole game screen when it has an interface open. */
+    /** Draws a frame under {@link Rspsi#LOCK}; see {@link #update} for how failures are handled. */
     @Override
     public void draw() throws IOException {
+        synchronized (Rspsi.LOCK) {
+            try {
+                drawFrame();
+            } catch (RuntimeException | StackOverflowError e) {
+                reportFrameError("draw", e);
+            }
+        }
+    }
+
+    /** Draws the Fullscreen region over the whole game screen when it has an interface open. */
+    private void drawFrame() throws IOException {
         int fullscreenID = fullscreenInterfaceID;
         if (!ingame || fullscreenID == -1 || errorLoading || errorStarted || errorHost) {
             super.draw();

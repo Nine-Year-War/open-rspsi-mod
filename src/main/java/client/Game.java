@@ -2154,6 +2154,9 @@ public class Game extends GameShell {
             int childX = parent.childX[i] + x;
             int childZ = (parent.childY[i] + y) - scrollPosition;
             IfType child = IfType.instances[parent.childID[i]];
+            if (child == null) {
+                continue; // a child ID with no interface: nothing to show
+            }
 
             childX += child.x;
             childZ += child.y;
@@ -4095,6 +4098,9 @@ public class Game extends GameShell {
             }
 
             IfType child = IfType.instances[iface.childID[i]];
+            if (child == null) {
+                continue; // a child ID with no interface: nothing to show
+            }
 
             if (child.type == IfType.TYPE_UNUSED) {
                 resetInterfaceAnimation(child.id);
@@ -8692,6 +8698,9 @@ public class Game extends GameShell {
             int y = (parent.childY[i] + py) - scrollY;
 
             IfType child = IfType.instances[parent.childID[i]];
+            if (child == null) {
+                continue; // a child ID with no interface: nothing to show
+            }
 
             x += child.x;
             y += child.y;
@@ -9562,6 +9571,9 @@ public class Game extends GameShell {
             }
 
             IfType child = IfType.instances[parent.childID[k]];
+            if (child == null) {
+                continue; // a child ID with no interface: nothing to show
+            }
 
             if (child.type == IfType.TYPE_UNUSED) {
                 updated |= updateInterfaceAnimation(delta, child.id);

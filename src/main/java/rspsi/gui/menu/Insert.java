@@ -44,9 +44,14 @@ public class Insert {
     		return;
 
     	int id = Integer.parseInt(input[0]);
+    	if (Rspsi.get(id) == null) {
+    		workspace.promptForNotice("There is no interface " + id + ".");
+    		return;
+    	}
 		if (id == Main.topParent.id || id == Main.editingParents[0].id
-				|| id == Main.topParent.parentID || id == Main.editingParents[0].parentID) {
-			workspace.promptForNotice("Cannot insert self / top parent.");
+				|| id == Main.topParent.parentID || id == Main.editingParents[0].parentID
+				|| Rspsi.contains(Rspsi.get(id), parent.id)) {
+			workspace.promptForNotice("Cannot insert self / top parent: a container cannot be inside itself.");
 			return;
 		}
 
@@ -81,6 +86,14 @@ public class Insert {
 				return;
 			id = Integer.parseInt(idType[0]);
 			type = Integer.parseInt(idType[1]);
+			if (!Rspsi.isId(id)) {
+				workspace.promptForNotice("The ID must be from 0 to " + (IfType.instances.length - 1) + ".");
+				continue stages;
+			}
+			if (type < 0 || type > 8) {
+				workspace.promptForNotice("The type must be from 0 to 8.");
+				continue stages;
+			}
 			rsi = IfType.instances[id];
 			if (rsi == Main.topParent || rsi == parent) {
 				workspace.promptForNotice("Cannot overwrite self / top parent.");

@@ -139,8 +139,12 @@ public class Edit {
 //    	workspace.getTree().setSelectionPaths(parentLayers, editingLayers);
     }
 	public void toEditor() {
-		// Replace "path/to/your.jar" with the actual path to your JAR file
 		String jarPath = "scape-editor.jar";
+		if (!new File(jarPath).isFile()) {
+			workspace.promptForNotice("The cache editor (" + jarPath + ") is not in "
+					+ new File("").getAbsolutePath() + ".");
+			return;
+		}
 
 		// Create a ProcessBuilder for executing the command
 		ProcessBuilder processBuilder = new ProcessBuilder(rspsi.gui.ProcessManager.javaExecutable(), "-jar", jarPath);
@@ -197,12 +201,17 @@ public class Edit {
     	if (!doChecks("change font of", 1))
     		return;
 
-        String[] input = workspace.promptForInput("Set Font", new String[] { "Font ID:" }, 1, 1);
+        String[] input = workspace.promptForInput("Set Font", new String[] { "Font ID: (0 to " + (Rspsi.fonts.length - 1) + ")" }, 1, 0);
         if (input == null || input[0] == null )
         	return;
+        int fontId = Integer.parseInt(input[0]);
+        if (fontId < 0 || fontId >= Rspsi.fonts.length) {
+        	workspace.promptForNotice("The font ID must be from 0 to " + (Rspsi.fonts.length - 1) + ".");
+        	return;
+        }
 
         for (int abc = 0; abc < Main.editing.length; abc++)
-            new InterfaceBean(Main.editing[abc]).setFontId(Integer.parseInt(input[0]));
+            new InterfaceBean(Main.editing[abc]).setFontId(fontId);
 
     	workspace.getPropSheet().update();
     	
@@ -252,8 +261,6 @@ public class Edit {
     	int stage = 0;
     	for (int abc = 0; abc < Main.editingLayers.length; abc++) {
         	int to = 0, from = Main.editingLayers[abc];
-	    	if (to == from)
-	    		return;
 
 	    	if (abc > 0 && Main.editingParents[abc] != Main.editingParents[abc - 1])
 				stage = 0;
@@ -274,20 +281,20 @@ public class Edit {
     		return;
 
     	int to = Integer.parseInt(string[0]);
+    	if (to < 0) {
+    		workspace.promptForNotice("Destination layer must be greater than -1.");
+    		return;
+    	}
+    	for (IfType parent : Main.editingParents)
+    		if (to >= parent.childID.length) {
+	    		workspace.promptForNotice("Destination layer must not exceed container size.");
+	    		return;
+			}
+
     	int stage = 0, stage2 = 0;
     	for (int abc = 0; abc < Main.editingLayers.length; abc++) {
 	    	IfType rsi = Main.editingParents[abc];
 	        int from = Main.editingLayers[abc];
-	    	if (to == from)
-	    		return;
-	    	if (to < 0) {
-	    		workspace.promptForNotice("Destination layer must be greater than -1.");
-	    		return;
-	    	}
-	    	if (to >= rsi.childID.length) {
-	    		workspace.promptForNotice("Destination layer must not exceed container size.");
-	    		return;
-			}
 
 	    	if (abc > 0
 					&& Main.editingParents[abc] != Main.editingParents[abc - 1])
@@ -318,8 +325,6 @@ public class Edit {
     	for (int abc = 0; abc < Main.editingLayers.length; abc++) {
         	int to = Main.editingParents[abc].childID.length - 1;
 	        int from = Main.editingLayers[abc];
-	    	if (to == from)
-	    		return;
 
 	    	if (abc > 0 && Main.editingParents[abc] != Main.editingParents[abc - 1])
 				stage = 0;
@@ -342,6 +347,14 @@ public class Edit {
     	    		return;
 
     	    	int id = Integer.parseInt(input[0]);
+    	    	if (!Rspsi.isId(id)) {
+    	    		workspace.promptForNotice("The ID must be from 0 to " + (IfType.instances.length - 1) + ".");
+    	    		return;
+    	    	}
+    	    	if (IfType.instances[id] != null
+    	    			&& workspace.promptForConfirm("Interface " + id + " is in use. Replace it with the duplicate?",
+    	    					JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION)
+    	    		return;
 	    		int layer = Main.editingLayers[abc] + 1;
 
 	    		IfType parent = Main.editingParents[abc];
@@ -350,21 +363,10 @@ public class Edit {
 //	    		Rspsi.create(id, dup.type);
 //			        BeanInfo beanInfo = Introspector.getBeanInfo(RSInterface.class);
 		
-	    		IfType rsi = IfType.instances[id] = new IfType();
-	    		rsi.delegateHover = -1;
-
-				InterfaceBean from = new InterfaceBean(dup), to = new InterfaceBean(rsi);
-				for (Property property : workspace.getPropSheet().getPropSheet().getProperties()) {
-					property.readFromObject(from);
-					if (property != null)
-						property.writeToObject(to);
-				}
-
-	    		rsi.id = id;
-//	    		rsi.parentID = id;
-//		    		RSInterface.interfaceCache[id].type = dup.type;
-	
-				Rspsi.appendChild(layer, new int[] { id, parent.childX[layer - 1 + abc], parent.childY[layer - 1 + abc] }, parent);
+	    		synchronized (Rspsi.LOCK) {
+		    		IfType.instances[id] = Rspsi.copy(dup, id);
+					Rspsi.appendChild(layer, new int[] { id, parent.childX[layer - 1 + abc], parent.childY[layer - 1 + abc] }, parent);
+	    		}
 
     		}
     		

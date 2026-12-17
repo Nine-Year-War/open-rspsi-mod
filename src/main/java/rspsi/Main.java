@@ -75,7 +75,9 @@ public class Main {
 			e.printStackTrace();
 		}}
 	public static void load(int id) {
-		IfType rsi = IfType.instances[id];
+		IfType rsi = Rspsi.get(id);
+		if (rsi == null)
+			return;
 
 		editingID = new int[] { id };
 		editingLayers = new int[] { -1 };
@@ -150,7 +152,7 @@ public class Main {
 					new String[] { "Set Overlay Interface: (not needed)" }, 1, 1);
 
 			if (s != null) {
-				IfType rsi = IfType.instances[Integer.parseInt(s[0])];
+				IfType rsi = Rspsi.get(Integer.parseInt(s[0]));
 		    	if (rsi == null)
 					workspace.promptForNotice("Overlay Interface is null, cannot load.");
 

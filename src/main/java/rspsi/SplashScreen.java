@@ -59,12 +59,12 @@ public class SplashScreen extends JWindow {
     }
 
     public ImageIcon getSplashIcon() {
-        ImageIcon icon = new ImageIcon("FileStore/media/Splash.png");
+        ImageIcon icon = new ImageIcon(".file_store/media/Splash.png");
         return icon;
     }
 
     public Image getIconImage() {
-        ImageIcon icon = new ImageIcon("FileStore/media/Logo.png");
+        ImageIcon icon = new ImageIcon(".file_store/media/Logo.png");
         Image image = icon.getImage();
         return image;
     }

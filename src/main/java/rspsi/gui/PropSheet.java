@@ -8,6 +8,7 @@ import javax.swing.tree.TreePath;
 
 import rspsi.InterfaceBean;
 import rspsi.Main;
+import rspsi.Rspsi;
 import rspsi.RSInterfaceConstants;
 import client.IfType;
 
@@ -107,7 +108,9 @@ public class PropSheet extends JScrollPane implements PropertyChangeListener {
 //				System.out.println(rot);
 			}
 
-			property.writeToObject(new InterfaceBean(IfType.instances[Main.editingID[0]]));
+			synchronized (Rspsi.LOCK) {
+				property.writeToObject(new InterfaceBean(IfType.instances[Main.editingID[0]]));
+			}
 			workspace.updateInterfaces();
 		} catch (Exception e) {
 			e.printStackTrace();

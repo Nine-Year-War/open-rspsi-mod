@@ -35,20 +35,9 @@ public class FileOperations {
 //        }
 //    }
 
-	public static byte[] readFile(String dir) {
-		try {
-			File file = new File(dir);
-			byte[] data = new byte[(int) file.length()];
-
-			DataInputStream dis = new DataInputStream(new FileInputStream(file));
-			dis.readFully(data);
-			dis.close();
-
-			return data;
-		} catch (IOException e) {
-			e.printStackTrace();
-			return null;
-		}
+	/** Reads a whole file. */
+	public static byte[] readFile(String dir) throws IOException {
+		return Files.readAllBytes(Path.of(dir));
 	}
 
 	/**

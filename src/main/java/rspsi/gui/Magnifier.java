@@ -9,40 +9,34 @@ import javax.swing.*;
 
 import rspsi.Main;
 
+/**
+ * Tools > Magnifier: a zoomed view of the game screen around the mouse (or a locked point).
+ * The screen is captured a few times a second on the event dispatch thread. On macOS the
+ * capture needs the Screen Recording permission, without which it shows only the desktop.
+ */
 public class Magnifier extends JPanel implements ActionListener {
+
+	/** How often the view is refreshed, in milliseconds. */
+	private static final int REFRESH_DELAY = 100;
+
 	public Workspace workspace;
 	public JPanel menuBar;
 	public JPanel lensPanel;
 	public JCheckBox lockImage;
-//	public JCheckBox alwaysOnTop;
 	public JButton zoomOut;
 	public JButton zoomIn;
-
-	boolean locked;
-	int lockX = 0, lockY = 0;
-	int scaleFactor = 2;
+	private volatile boolean locked;
+	private volatile int lockX = 0, lockY = 0;
+	private int scaleFactor = 2;
+	private Robot robot;
+	private BufferedImage capture;
 
 	public Magnifier(Workspace workspace) {
 		this.workspace = workspace;
-//	}
-//
-//	public Magnifier() {
-//		super("Magnifier");
-//        setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         setLayout(new BorderLayout());
-//        addWindowListener(new java.awt.event.WindowAdapter() {
-//            @Override
-//            public void windowClosing(java.awt.event.WindowEvent e) {
-//            	Main.magnifierOpen = false;
-//            	workspace.setMagnifier(null);
-//            }
-//        });
 
 		lockImage = new JCheckBox("Lock Image");
 		lockImage.addActionListener(this);
-
-//		alwaysOnTop = new JCheckBox("AlwaysOnTop");
-//		alwaysOnTop.addActionListener(this);
 
 		zoomOut = new JButton("-");
 		zoomOut.addActionListener(this);
@@ -55,51 +49,52 @@ public class Magnifier extends JPanel implements ActionListener {
 		menuBar.add(zoomOut);
 		menuBar.add(zoomIn);
 
-		lensPanel = new JPanel();
+		lensPanel = new JPanel() {
+			@Override
+			protected void paintComponent(Graphics g) {
+				super.paintComponent(g);
+				if (capture != null)
+					g.drawImage(capture, 0, 0, getWidth(), getHeight(), this);
+			}
+		};
 		lensPanel.setPreferredSize(new Dimension(200, 200));
-		lensPanel.setVisible(true);
 
-		/*getContentPane().*/add(menuBar, BorderLayout.NORTH);
-		/*getContentPane().*/add(lensPanel, BorderLayout.CENTER);
+		add(menuBar, BorderLayout.NORTH);
+		add(lensPanel, BorderLayout.CENTER);
 
 		setVisible(false);
-//        pack();
-
         Main.magnifierOpen = false;
+
+        new Timer(REFRESH_DELAY, e -> capture()).start();
 	}
 
-	public void paint() {
+	/** Captures the area around the mouse (or locked point), a lens-size area divided by the zoom. */
+	private void capture() {
+		if (!Main.magnifierOpen || !isShowing() || !workspace.clientPanel.isShowing())
+			return;
+
 		try {
-			if (this == null)
-				return;
+			if (robot == null)
+				robot = new Robot();
 
-			Point framePos = workspace.clientPanel.getLocationOnScreen();
-			int mouseX = (locked ? lockX : workspace.mouseX);
-			int mouseY = (locked ? lockY : workspace.mouseY);
-			Rectangle rectangle = new Rectangle(
-					framePos.x + mouseX - lensPanel.getWidth() / scaleFactor,
-					framePos.y + mouseY - lensPanel.getHeight() / scaleFactor,
-					lensPanel.getWidth() * scaleFactor,
-					lensPanel.getHeight() * scaleFactor);
+			int width = Math.max(1, lensPanel.getWidth() / scaleFactor);
+			int height = Math.max(1, lensPanel.getHeight() / scaleFactor);
+			int x = locked ? lockX : workspace.mouseX;
+			int y = locked ? lockY : workspace.mouseY;
+			if (x < 0 || y < 0)
+				return; // the mouse is not over the game
 
-			Robot robot;
-			robot = new Robot();
-			BufferedImage image = robot.createScreenCapture(rectangle);
-			lensPanel.getGraphics().drawImage(image,
-					-(lensPanel.getWidth() / 2),
-					-(lensPanel.getHeight() / 2),
-					rectangle.width * scaleFactor,
-					rectangle.height * scaleFactor, this);
-		} catch (Exception ex) {
-			ex.printStackTrace();
+			Point origin = workspace.clientPanel.getLocationOnScreen();
+			capture = robot.createScreenCapture(new Rectangle(origin.x + x - width / 2, origin.y + y - height / 2, width, height));
+			lensPanel.repaint();
+		} catch (AWTException | SecurityException e) {
+			System.err.println("The magnifier cannot capture the screen: " + e);
 		}
-
 	}
 
     @Override
     public void actionPerformed(ActionEvent evt) {
         String cmd = evt.getActionCommand();
-        System.out.println(cmd);
         if (cmd != null) {
         	if (cmd.equals("Lock Image")) {
         		setLocked(!locked, -1, -1);
@@ -113,7 +108,6 @@ public class Magnifier extends JPanel implements ActionListener {
         			scaleFactor += 1;
         	}
         }
-        
     }
 
 	public Magnifier getMagnifier() {
@@ -124,10 +118,11 @@ public class Magnifier extends JPanel implements ActionListener {
 		return locked;
 	}
 
+	/** Locks the view on a game screen point (or unlocks it). Safe to call from any thread. */
 	public void setLocked(boolean locked, int lockX, int lockY) {
-		this.locked = locked;
 		this.lockX = lockX;
 		this.lockY = lockY;
-		lockImage.setSelected(locked);
+		this.locked = locked;
+		SwingUtilities.invokeLater(() -> lockImage.setSelected(locked));
 	}
 }

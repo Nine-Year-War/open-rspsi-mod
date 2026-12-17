@@ -18,9 +18,17 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 public class Rspsi {
+
+	/**
+	 * Held while interfaces are drawn (by the game loop) and while their structure is changed
+	 * (by the editor), so a frame never sees a parent whose child arrays are half replaced.
+	 */
+	public static final Object LOCK = new Object();
 
 	/** Free interface IDs added after the cache's own, for new interfaces. */
 	public static final int EXTRA_IDS = 22000;
@@ -231,6 +239,7 @@ public class Rspsi {
     }
 
     public static void appendChild(int frame, int[] childIdXY, IfType rsi) {
+		synchronized (LOCK) {
     	int[] oldChildren = rsi.childID,
         oldChildX = rsi.childX,
         oldChildY = rsi.childY;
@@ -242,9 +251,11 @@ public class Rspsi {
 				child(abc, new int[] { oldChildren[abc], oldChildX[abc], oldChildY[abc] }, rsi);
 			else if (abc > frame)
 				child(abc, new int[] { oldChildren[abc - 1], oldChildX[abc - 1], oldChildY[abc - 1] }, rsi);
-    }
+		}
+	}
 
     public static void removeChild(int from, IfType rsi) {
+		synchronized (LOCK) {
     	int[] oldChildren = rsi.childID,
         oldChildX = rsi.childX,
         oldChildY = rsi.childY;
@@ -256,9 +267,11 @@ public class Rspsi {
 			else if (abc >= from)
     			child(abc, new int[] { oldChildren[abc + 1], oldChildX[abc + 1], oldChildY[abc + 1] }, rsi);
 		}
-    }
+		}
+	}
 
     public static void moveChild(int from, int to, IfType rsi) {
+		synchronized (LOCK) {
     	if (from < to) {
 			moveChildDown(from, to, rsi);
     	} else if (to < from) {
@@ -266,7 +279,8 @@ public class Rspsi {
     			moveChildDown(to, from, rsi);
     		}
     	}
-    }
+		}
+	}
 
     public static void moveChildDown(int from, int to, IfType rsi) {
     	int[] oldChildren = rsi.childID,
@@ -286,17 +300,72 @@ public class Rspsi {
 
     /* Methods for creating/modifying interfaces */
 
+	/** The interface with this ID, or null if there is none (or the ID is out of range). */
 	public static IfType get(int id) {
-		return IfType.instances[id];
+		return isId(id) ? IfType.instances[id] : null;
+	}
+
+	/**
+	 * A copy of an interface with a new ID: every field, with arrays copied so that editing one
+	 * does not change the other. (Children are the same interfaces, as in the original.)
+	 */
+	public static IfType copy(IfType source, int id) {
+		IfType copy = new IfType();
+		try {
+			for (java.lang.reflect.Field field : IfType.class.getFields()) {
+				if (java.lang.reflect.Modifier.isStatic(field.getModifiers()))
+					continue;
+				Object value = field.get(source);
+				if (value instanceof int[][] rows) {
+					int[][] rowsCopy = rows.clone();
+					for (int row = 0; row < rowsCopy.length; row++)
+						rowsCopy[row] = rows[row] == null ? null : rows[row].clone();
+					value = rowsCopy;
+				} else if (value instanceof Object[] array) {
+					value = array.clone();
+				} else if (value instanceof int[] array) {
+					value = array.clone();
+				}
+				field.set(copy, value);
+			}
+		} catch (IllegalAccessException e) {
+			throw new IllegalStateException("Could not copy interface " + source.id, e);
+		}
+		copy.id = id;
+		return copy;
+	}
+
+	/** Whether {@code container} is, or contains at any depth, the interface with this ID. */
+	public static boolean contains(IfType container, int id) {
+		return contains(container, id, new HashSet<>());
+	}
+
+	private static boolean contains(IfType iface, int id, Set<Integer> visited) {
+		if (iface == null || !visited.add(iface.id))
+			return false;
+		if (iface.id == id)
+			return true;
+		if (iface.type == 0 && iface.childID != null)
+			for (int childID : iface.childID)
+				if (contains(get(childID), id, visited))
+					return true;
+		return false;
+	}
+
+	/** Whether an interface may have this ID: 0 up to the last free ID. */
+	public static boolean isId(int id) {
+		return IfType.instances != null && id >= 0 && id < IfType.instances.length;
 	}
 
 	public static void create(int id, int type) {
+		synchronized (LOCK) {
 		IfType rsi = IfType.instances[id] = new IfType();
 		rsi.delegateHover = -1;
 		rsi.id = id;
 		rsi.parentID = id;
 		rsi.parentID = Main.topParent == null ? id : Main.topParent.parentID;
 		rsi.type = type;
+		}
 	}
 
 	public static void setBounds(int id, int width, int height) {
@@ -308,8 +377,7 @@ public class Rspsi {
 	public static void setBounds(int id, int type) {
 		IfType rsi = get(id);
 		if (type == 4) {
-			if ((rsi.text != null || rsi.activeText != null)
-					&& (rsi.text != "" || rsi.activeText != "")) {
+			if (rsi.font != null && !(isEmpty(rsi.text) && isEmpty(rsi.activeText))) {
 				setBounds(id,
 						rsi.font.stringWidthTaggable(rsi.text) > rsi.font
 								.stringWidthTaggable(rsi.activeText) ? rsi.font
@@ -347,8 +415,7 @@ public class Rspsi {
 	public static void setSprites(int id, boolean cache, String[] directories, int[] index) {
 		IfType rsi = get(id);
 		
-		if (directories.length > 0 && directories[0] != null
-				&& directories[0] != "" && index.length > 0
+		if (directories.length > 0 && !isEmpty(directories[0]) && index.length > 0
 				&& index[0] != -1) {
 			rsi.image = cache ? cacheImage(directories[0], index[0])
 					: customImage(directories[0], index[0]);
@@ -356,8 +423,7 @@ public class Rspsi {
 			rsi.imageIndex = index[0];
 		}
 
-		if (directories.length > 1 && directories[1] != null
-				&& directories[1] != "" && index.length > 1
+		if (directories.length > 1 && !isEmpty(directories[1]) && index.length > 1
 				&& index[1] != -1) {
 			rsi.activeImage = cache ? cacheImage(directories[1], index[1])
 					: customImage(directories[1], index[1]);
@@ -365,8 +431,7 @@ public class Rspsi {
 			rsi.activeImageIndex = index[1];
 		}
 
-		else if (directories.length > 0 && directories[0] != null
-				&& directories[0] != "" && index.length > 1
+		else if (directories.length > 0 && !isEmpty(directories[0]) && index.length > 1
 				&& index[1] != -1) {
 			rsi.activeImage = cache ? cacheImage(directories[0], index[1])
 					: customImage(directories[0], index[1]);
@@ -399,9 +464,11 @@ public class Rspsi {
 	/* Methods for containers */
 
 	public static void container(int id, int width, int height) {
+		synchronized (LOCK) {
 		create(id, 0);
 		setBounds(id, width, height);
 		totalChildren(0, get(id));
+		}
 	}
 
 	public static void container(int id, int width, int height, int scroll) {
@@ -618,8 +685,9 @@ public class Rspsi {
 	public static void export(String dir, IfType[] rsi) throws IOException {
 		Buffer out = new Buffer(new byte[999999]);
 		out.write16(rsi.length > 1 ? -1 : rsi[0].id);
+		Set<Integer> written = new HashSet<>();
 		for (IfType rsi1 : rsi)
-			parse(rsi1, out);
+			parse(rsi1, out, written);
 
 		FileOperations.writeFile(dir, out);
 		System.out.println("Exported to " + dir);
@@ -638,17 +706,22 @@ public class Rspsi {
 		System.out.println("Packed to " + dir);
 	}
 
+	/**
+	 * Writes an interface and everything inside it, each once: a missing child is skipped, and a
+	 * container that (wrongly) contains itself cannot recurse forever.
+	 */
 	public static Buffer parse(IfType parent, Buffer out) {
-		getDataFor(parent, out);
+		return parse(parent, out, new HashSet<>());
+	}
 
-		if (parent.childID != null)
-			for (int abc = 0; abc < parent.childID.length; abc++) {
-				IfType child = get(parent.childID[abc]);
-				getDataFor(child, out);
-				if (child.type == 0)
-					out = parse(child, out);
-			}
+	private static Buffer parse(IfType iface, Buffer out, Set<Integer> written) {
+		if (iface == null || !written.add(iface.id))
+			return out;
 
+		getDataFor(iface, out);
+		if (iface.type == 0 && iface.childID != null)
+			for (int childID : iface.childID)
+				parse(get(childID), out, written);
 		return out;
 	}
 
@@ -697,6 +770,12 @@ public class Rspsi {
 
 		if (rsi.scriptComparator != null)
 			valuesLength = rsi.scriptComparator.length;
+
+		// Each comparison pairs a comparator with an operand.
+		int operandCount = rsi.scriptOperand == null ? 0 : rsi.scriptOperand.length;
+		if (valuesLength != operandCount)
+			throw new IllegalStateException("Interface " + rsi.id + " has " + valuesLength
+					+ " compare types but " + operandCount + " required values");
 
 		out.write8(valuesLength);
 		if (valuesLength > 0)
@@ -790,15 +869,9 @@ public class Rspsi {
 				out.writeString("");
 
 		} else if (rsi.type == 6) {
-			if (rsi.modelType != -1 && rsi.modelID > 0)
-				writeSpaceSaver(out, Rspsi.getModelId(rsi.modelType, rsi.modelID));
-			else
-				out.write8(0);						
-
-			if (rsi.activeModelType != -1 && rsi.activeModelID > 0)
-				writeSpaceSaver(out, rsi.activeModelID);
-			else
-				out.write8(0);						
+			// The format stores plain model IDs, so other model types (items) are converted.
+			writeModel(out, rsi.modelType, rsi.modelID);
+			writeModel(out, rsi.activeModelType, rsi.activeModelID);
 
 			if (rsi.seqID > 0)
 				writeSpaceSaver(out, rsi.seqID);
@@ -848,6 +921,10 @@ public class Rspsi {
 
 	/* Loading, images and encoding */
 
+	private static boolean isEmpty(String s) {
+		return s == null || s.isEmpty();
+	}
+
 	/** Remembers the fonts and media archive that interfaces are drawn with. */
 	public static void init(BitmapFont[] fonts, FileArchive media) {
 		Rspsi.fonts = fonts;
@@ -859,15 +936,34 @@ public class Rspsi {
 	 * of the interface archive), keeping {@link #EXTRA_IDS} free IDs after them.
 	 */
 	public static void unpackAll(byte[] data) {
-		Buffer in = new Buffer(data);
-		int count = in.readU16();
-		IfType.instances = new IfType[count + EXTRA_IDS];
-		IfType.decode(in, fonts, media);
+		synchronized (LOCK) {
+			IfType[] previous = IfType.instances;
+			try {
+				Buffer in = new Buffer(data);
+				int count = in.readU16();
+				IfType.instances = new IfType[count + EXTRA_IDS];
+				IfType.decode(in, fonts, media);
+			} catch (RuntimeException e) {
+				IfType.instances = previous; // not valid interface data: keep what was loaded
+				throw new IllegalArgumentException("Not a valid interface data file", e);
+			}
+		}
 	}
 
-	/** Reads interfaces from the buffer's position to its end, replacing any with the same IDs. */
+	/**
+	 * Reads interfaces from the buffer's position to its end, replacing any with the same IDs.
+	 * If the data is not valid, no interface is changed.
+	 */
 	public static void unpack(Buffer in) {
-		IfType.decode(in, fonts, media);
+		synchronized (LOCK) {
+			IfType[] previous = IfType.instances.clone();
+			try {
+				IfType.decode(in, fonts, media);
+			} catch (RuntimeException e) {
+				IfType.instances = previous;
+				throw new IllegalArgumentException("Not a valid interface file", e);
+			}
+		}
 	}
 
 	/** An image from the media archive, or null if it has no such image. */
@@ -900,6 +996,15 @@ public class Rspsi {
 			System.err.println("Could not read image " + file + ": " + e);
 			return null;
 		}
+	}
+
+	/** Writes an interface model as a plain model ID, or "no model" (0) if it has none. */
+	private static void writeModel(Buffer out, int type, int id) {
+		int model = (type != -1 && id > 0) ? getModelId(type, id) : 0;
+		if (model > 0)
+			writeSpaceSaver(out, model);
+		else
+			out.write8(0);
 	}
 
 	/** Writes a value the way the interface format stores optional IDs: high byte + 1, then low byte. */

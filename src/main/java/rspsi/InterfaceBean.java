@@ -348,10 +348,12 @@ public class InterfaceBean {
 		rsi.activeHoverColor = toInterfaceColor(mouseOverEnabledColor);
 	}
 
-	/** As the editor has always stored colours: the ARGB value, with opaque black as 0. */
+	/**
+	 * An interface colour is plain 0xRRGGBB. (The editor used to keep Java's alpha byte too, so
+	 * saved colours read back as 0xFFRRGGBB, with black special-cased to 0.)
+	 */
 	private static int toInterfaceColor(Color color) {
-		int argb = color.getRGB();
-		return argb == 0xff000000 ? 0 : argb;
+		return color.getRGB() & 0xffffff;
 	}
 
 	public boolean isCentered() {

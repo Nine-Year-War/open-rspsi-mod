@@ -107,25 +107,11 @@ public class Menu extends JMenuBar implements ActionListener {
 	public Menu(Workspace workspace) {
 		super();
 
-		// Create the image button
+		// The Refresh button comes first on the menu bar.
 		refreshButton = new JButton(icon);
-		refreshButton.addActionListener(this); // Add an action listener to refreshButton
-		// Add the image button to the menu bar at index 0
+		refreshButton.addActionListener(this);
 		refreshButton.setActionCommand("Refresh");
 		add(refreshButton, 0);
-
-		// Add the image button to the menu bar at index 0
-
-		if (icon != null) {
-			refreshButton.setActionCommand("Refresh");
-			// Add the image button to the menu bar at index 0
-			add(refreshButton, 0);
-
-		} else {
-			System.err.println("Tools menu not found!");
-		}
-		toRsiFileRadioButton = new JCheckBox("Backup Modifications to RSI File...");
-		toRsiFileRadioButton.addActionListener(this);
 
 		for (int abc = 0; abc < menuNames.length; abc++)
 			if (!menuNames[abc].contains("/")) {
@@ -214,6 +200,8 @@ public class Menu extends JMenuBar implements ActionListener {
 
 	public void actionPerformed(ActionEvent evt) {
 		String cmd = evt.getActionCommand();
+		if (cmd == null)
+			return;
 
 		if (cmd != null && cmd.equals("Refresh")) {
 			// Define custom button labels

@@ -10,7 +10,7 @@ import javax.swing.filechooser.FileFilter;
 
 public class FileChooser extends JFileChooser {
 
-	public static JDialog jd;
+	private final JDialog jd;
 
     public FileChooser(Frame parent, String dir, String title) {
     	super(dir);

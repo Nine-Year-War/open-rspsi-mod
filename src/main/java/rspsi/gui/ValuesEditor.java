@@ -78,34 +78,46 @@ public class ValuesEditor extends JPanel implements ActionListener, TableModelLi
 		}
 	}
 
+	/**
+	 * Applies the edited values to the interface. Nothing changes unless every value is a number
+	 * and there are as many required values as compare types (each comparison pairs one of each).
+	 */
 	public void save() {
-		if (editing != null) {
-			if (tempValuesArray != null) {
-				editing.scripts = new int[tempValuesArray.length][];
+		if (editing == null)
+			return;
 
-				for (int abc = 0; abc < editing.scripts.length; abc++) {
-					editing.scripts[abc] = new int[tempValuesArray[abc].length];
-
-					for (int def = 0; def < editing.scripts[abc].length; def++)
-						editing.scripts[abc][def] = Integer.parseInt(tempValuesArray[abc][def]);
-				}
-			}
-
-			if (tempRequiredValues != null) {
-				editing.scriptOperand = new int[tempRequiredValues.length];
-
-				for (int abc = 0; abc < editing.scriptOperand.length; abc++)
-					editing.scriptOperand[abc] = Integer.parseInt(tempRequiredValues[abc]);
-			}
-
-			if (tempValuesCompareType != null) {
-				editing.scriptComparator = new int[tempValuesCompareType.length];
-
-				for (int abc = 0; abc < editing.scriptComparator.length; abc++)
-					editing.scriptComparator[abc] = Integer.parseInt(tempValuesCompareType[abc]);
-			}
-			
+		int[][] scripts;
+		int[] operands;
+		int[] comparators;
+		try {
+			scripts = new int[tempValuesArray.length][];
+			for (int abc = 0; abc < scripts.length; abc++)
+				scripts[abc] = parseAll(tempValuesArray[abc]);
+			operands = parseAll(tempRequiredValues);
+			comparators = parseAll(tempValuesCompareType);
+		} catch (NumberFormatException e) {
+			workspace.promptForNotice("Every value must be a whole number. Nothing was applied.");
+			return;
 		}
+
+		if (operands.length != comparators.length) {
+			workspace.promptForNotice("ValuesRequired has " + operands.length + " values but ValuesCompareType has "
+					+ comparators.length + ".\nEach comparison needs one of each. Nothing was applied.");
+			return;
+		}
+
+		synchronized (rspsi.Rspsi.LOCK) {
+			editing.scripts = scripts;
+			editing.scriptOperand = operands;
+			editing.scriptComparator = comparators;
+		}
+	}
+
+	private static int[] parseAll(String[] values) {
+		int[] parsed = new int[values.length];
+		for (int i = 0; i < values.length; i++)
+			parsed[i] = Integer.parseInt(values[i] == null ? "" : values[i].trim());
+		return parsed;
 	}
 
 	public void insert() {
@@ -167,6 +179,10 @@ public class ValuesEditor extends JPanel implements ActionListener, TableModelLi
 			int rowCount = table.getRowCount();
 
 			String nodeString = treeSelectionPath.getLastPathComponent().toString();
+			if (rowCount == 0 && (nodeString.startsWith("valueArray") || nodeString.equals("ValuesRequired")
+					|| nodeString.equals("ValuesCompareType")))
+				return; // nothing to remove
+
 			if (nodeString.startsWith("ValuesIndex")) {
 				int childCount = ((MutableTreeNode) treeSelectionPath.getLastPathComponent()).getChildCount();
 				if (childCount == 0)
@@ -366,6 +382,13 @@ public class ValuesEditor extends JPanel implements ActionListener, TableModelLi
 		if (cmd != null) {
 			if (cmd.equals("Apply"))
 				save();
+
+			if (cmd.equals("Cancel")) {
+				// Throw away unapplied edits: reload the values from the interface.
+				load();
+				updateTable(null);
+				updateTree();
+			}
 
 			if (cmd.equals("Insert"))
 				insert();
