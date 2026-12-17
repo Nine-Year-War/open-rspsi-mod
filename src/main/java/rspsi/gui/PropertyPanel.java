@@ -27,6 +27,11 @@ public class PropertyPanel extends JScrollPane {
     private PropertySheetPanel sheet;
     /** The interface the sheet shows; edits are written to it. */
     private IfType shown;
+    /**
+     * True while the sheet is being filled with an interface's values. Filling it fires change
+     * events, which must not be written back: they are not edits.
+     */
+    private boolean loading;
 
     public PropertyPanel(Workspace workspace) {
         this.workspace = workspace;
@@ -50,6 +55,11 @@ public class PropertyPanel extends JScrollPane {
 
     /** Shows the selected object's properties. */
     public void update() {
+        // A value still being typed belongs to the interface shown now: write it before switching.
+        if (sheet.getTable().isEditing()) {
+            sheet.getTable().getCellEditor().stopCellEditing();
+        }
+
         if (Editor.selection.size() > 1) {
             setVisible(false);
             return;
@@ -60,8 +70,10 @@ public class PropertyPanel extends JScrollPane {
             return;
         }
 
+        IfType iface = selected.component();
+        loading = true;
         try {
-            IfType iface = selected.component();
+            shown = iface;
             setVisible(true);
             sheet.setBeanInfo(Introspector.getBeanInfo(IfTypeBean.class));
 
@@ -76,16 +88,17 @@ public class PropertyPanel extends JScrollPane {
                     sheet.removeProperty(property);
                 }
             }
-            shown = iface;
         } catch (IntrospectionException | RuntimeException e) {
-            Log.error("Could not show the properties of interface " + selected.component().id, e);
+            Log.error("Could not show the properties of interface " + iface.id, e);
+        } finally {
+            loading = false;
         }
     }
 
     /** Writes an edited property to the interface, keeping transparency and rotations in range. */
     private void propertyChanged(PropertyChangeEvent event) {
         Property property = (Property) event.getSource();
-        if (shown == null) {
+        if (loading || (shown == null)) {
             return;
         }
 

@@ -8,12 +8,10 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Socket;
 import java.util.LinkedList;
-import java.util.zip.CRC32;
 
 public class OnDemand implements Runnable {
 
     public final DoublyLinkedList pending = new DoublyLinkedList();
-    public final CRC32 crc32 = new CRC32();
     public final byte[] buffer = new byte[500];
     public final byte[][] storeFilePriorities = new byte[4][];
     public final DoublyLinkedList prefetches = new DoublyLinkedList();
@@ -55,23 +53,15 @@ public class OnDemand implements Runnable {
     public OnDemand() {
     }
 
+    /**
+     * Whether a file read from the cache can be used. Any file that is present is accepted: its
+     * version and CRC are not checked against the version list, as in the client this is based
+     * on. Private-server caches often have files (such as custom models) added without updating
+     * the version list, and rejecting them would leave them missing, or re-downloaded from the
+     * update server over the custom ones.
+     */
     public boolean validate(int expectedVersion, int crc, byte[] src) {
-        if (src != null) {
-            return true;
-        }
-
-        if ((src == null) || (src.length < 2)) {
-            return false;
-        }
-
-        int fileEndPos = src.length - 2;
-        int fileVersion = ((src[fileEndPos] & 0xff) << 8) + (src[fileEndPos + 1] & 0xff);
-
-        crc32.reset();
-        crc32.update(src, 0, fileEndPos);
-
-        return fileVersion == expectedVersion && (int) crc32.getValue() == crc;
-
+        return src != null;
     }
 
     public void read() {

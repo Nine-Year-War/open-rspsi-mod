@@ -37,6 +37,11 @@ public class Game extends GameShell {
      * game with {@link #startOffline}.
      */
     public static boolean offline = false;
+    /**
+     * Whether songs play: the title song at startup, and any the game asks for later. Tools that
+     * use the client to show interfaces turn this off. Set before {@link #load}.
+     */
+    public static boolean playMusic = true;
     public static int portOffset;
     public static boolean members = true;
     public static boolean lowmem;
@@ -792,7 +797,7 @@ public class Game extends GameShell {
             SeqTransform.init(ondemand.getSeqFrameCount());
             Model.init(ondemand.getFileCount(0), ondemand);
 
-            if (!lowmem) {
+            if (!lowmem && playMusic) {
                 song = 7;
 
                 songFading = true;
@@ -1755,6 +1760,9 @@ public class Game extends GameShell {
      * @param fade true for area music (fades out the current song, then loops); false for a jingle.
      */
     public void playSong(boolean fade, byte[] data) {
+        if (!playMusic) {
+            return;
+        }
         audio.playSong(data, fade);
     }
 

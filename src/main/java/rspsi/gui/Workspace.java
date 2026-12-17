@@ -82,6 +82,7 @@ public class Workspace extends Game {
         // The client runs offline, reading everything from the editor's own cache.
         Signlink.cacheDirectory = CACHE_DIR;
         Game.offline = true;
+        Game.playMusic = false;
         Game.setDefaults();
         Signlink.startpriv();
 
