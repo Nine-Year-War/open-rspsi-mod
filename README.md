@@ -11,8 +11,17 @@ and runs on JDK 27; if it isn't installed, Gradle downloads it automatically.
 # Code layout
 * `src/main/java/client/` - the game client (from the old_scape project). The editor runs it
   offline (`Game.offline`), embedded in its window, reading everything from `.file_store/.cache/`.
-* `src/main/java/rspsi/` - the editor: `rspsi.gui.Workspace` is the window and extends the
-  client's `Game`; `rspsi.Rspsi` creates, loads and saves interfaces (`client.IfType`).
+  Interfaces are `client.IfType`s, and the editor uses the client's names for their fields.
+* `src/main/java/rspsi/` - the editor:
+  * `Main` starts it; `Editor` holds what is open and selected, where it is shown (`Region`) and
+    the view options.
+  * `Interfaces` finds, creates and restructures interfaces; `InterfaceCodec` reads and writes the
+    interface format (.dat and .rsi files, and the cache's interface archive); `Media` has the
+    fonts and images; `Backups` writes to the Saves folder; `Launcher` restarts the editor.
+  * `IfTypeBean` is what the property sheet edits.
+* `src/main/java/rspsi/gui/` - the window: `Workspace` (the window, and the game client whose
+  screen shows the interface), `EditorMenuBar`, `LayerTree`, `PropertyPanel`, `ScriptEditor`,
+  `Magnifier`, `OptionsDialog` and `FileChooser`. The menus' actions are in `rspsi.gui.action`.
 
 # Features & what they do.
 
@@ -114,7 +123,9 @@ you can later import
 
 \[ \] Magnifier - Whether the magnifier tool is to be shown
 
-\[ \] Values Editor - Whether the values editor tool is to be shown
+\[ \] Script Editor - Whether the script editor is to be shown: it edits the selected
+object's client scripts (`scripts`), and the `scriptComparator`/`scriptOperand` pairs that
+decide its state. (It was called the Values Editor.)
 
 Options -\>
 

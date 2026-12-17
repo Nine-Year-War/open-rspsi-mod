@@ -1,161 +1,167 @@
 package rspsi.gui;
 
-import java.awt.*;
-import java.awt.event.*;
-import java.beans.*;
+import java.awt.Dimension;
+import java.awt.Frame;
+import java.awt.Graphics;
+import java.awt.Image;
+import java.beans.PropertyChangeEvent;
 import java.io.File;
+import java.util.Set;
+import java.util.function.Consumer;
 
-import javax.swing.*;
+import javax.swing.ImageIcon;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JFileChooser;
+import javax.swing.WindowConstants;
 import javax.swing.filechooser.FileFilter;
 
-public class FileChooser extends JFileChooser {
 
-	private final JDialog jd;
+/**
+ * Chooses a file in a dialog that does not block the editor.
+ */
+public final class FileChooser {
 
-    public FileChooser(Frame parent, String dir, String title) {
-    	super(dir);
-        setDialogTitle(title);
-        setMultiSelectionEnabled(false);
-        setPreferredSize(new Dimension(750, 375));
-        if (getDialogTitle().contains("Reference..."))
-        	setAccessory(new ImagePreview(this));
+    /** The kinds of file the editor opens and saves. */
+    public enum Kind {
+        IMAGE("All Image Types (*.bmp, *.jfif, *.jpg, *.jpe, *.jpeg, *.gif, *.png, *.tif, *.tiff, *.tga)",
+            Set.of("bmp", "jfif", "jpg", "jpe", "jpeg", "gif", "png", "tif", "tiff", "tga")),
+        EXPORTED_INTERFACE("Rspsi File Types (*.rsi)", Set.of("rsi")),
+        INTERFACE_DATA("Data File Types (*.dat)", Set.of("dat")),
+        ANY("All File Types (*.*)", Set.of());
 
-        addActionListener(new ActionListener() {
-			public void actionPerformed(ActionEvent evt) {
-				fcActionPerformed(evt);
-			}
-		});
-        setFileFilter(new FileFilter() {
+        final String description;
+        final Set<String> extensions;
 
+        Kind(String description, Set<String> extensions) {
+            this.description = description;
+            this.extensions = extensions;
+        }
+
+        boolean accepts(File file) {
+            if (extensions.isEmpty() || file.isDirectory()) {
+                return true;
+            }
+            String name = file.getName().toLowerCase();
+            return extensions.contains(name.substring(name.lastIndexOf('.') + 1));
+        }
+    }
+
+    private FileChooser() {
+    }
+
+    /** Shows a dialog to open a file. */
+    public static void open(Frame owner, String title, String directory, Kind kind, Consumer<File> onChosen) {
+        show(owner, title, directory, kind, false, onChosen, () -> {
+        });
+    }
+
+    /** Shows a dialog to save a file. */
+    public static void save(Frame owner, String title, String directory, Kind kind, Consumer<File> onChosen) {
+        show(owner, title, directory, kind, true, onChosen, () -> {
+        });
+    }
+
+    /**
+     * Shows a file dialog.
+     *
+     * @param onChosen called with the chosen file.
+     * @param onCancelled called if the dialog is cancelled.
+     */
+    public static void show(Frame owner, String title, String directory, Kind kind, boolean save,
+                            Consumer<File> onChosen, Runnable onCancelled) {
+        JFileChooser chooser = new JFileChooser(directory);
+        chooser.setDialogTitle(title);
+        chooser.setDialogType(save ? JFileChooser.SAVE_DIALOG : JFileChooser.OPEN_DIALOG);
+        chooser.setMultiSelectionEnabled(false);
+        chooser.setPreferredSize(new Dimension(750, 375));
+        chooser.setFileFilter(new FileFilter() {
+            @Override
             public boolean accept(File file) {
-            	String extension = file.getName().toLowerCase().substring(file.getName().toLowerCase().lastIndexOf(".") + 1);
-
-                if (getDialogTitle().contains("Reference"))
-	            	return (extension.equals("bmp")
-	            			|| extension.equals("jfif") || extension.equals("jpg")
-	            			|| extension.equals("jpe") || extension.equals("jpeg")
-							|| extension.equals("gif") || extension.equals("png")
-							|| extension.equals("tif") || extension.equals("tiff")
-							|| extension.equals("tga") || file.isDirectory());
-                
-                else if (getDialogTitle().contains("Export") || getDialogTitle().contains("Import"))
-	            	return (extension.equals("rsi") || file.isDirectory());
-
-                else if (getDialogTitle().contains("File"))
-	            	return (extension.equals("dat") || file.isDirectory());
-
-                else
-                	return true;
+                return kind.accepts(file);
             }
 
+            @Override
             public String getDescription() {
-                if (getDialogTitle().contains("Reference"))
-                	return "All Image Types (*.bmp, *.jfif, *.jpg, *.jpe, *.jpeg, *.gif, *.png, *.tif, *.tiff, *.tga)";
+                return kind.description;
+            }
+        });
+        if (kind == Kind.IMAGE) {
+            chooser.setAccessory(new ImagePreview(chooser));
+        }
 
-                else if (getDialogTitle().contains("Export") || getDialogTitle().contains("Import"))
-                	return "Rspsi File Types (*.rsi)";
+        JDialog dialog = new JDialog(owner);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        dialog.setPreferredSize(new Dimension(750, 375));
+        dialog.setTitle(title);
+        dialog.getContentPane().add(chooser);
 
-                else if (getDialogTitle().contains("File"))
-                	return "Data File Types (*.dat)";
-
-                else
-                	return "All File Types (*.*)";
+        chooser.addActionListener(event -> {
+            dialog.dispose();
+            if (JFileChooser.APPROVE_SELECTION.equals(event.getActionCommand())) {
+                onChosen.accept(chooser.getSelectedFile());
+            } else {
+                onCancelled.run();
             }
         });
 
-    	jd = new JDialog(parent);
-        jd.setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
-        jd.setPreferredSize(new Dimension(750, 375));
-        jd.setTitle(title);
-        jd.getContentPane().add(this);
-        jd.pack();
-        jd.setLocationRelativeTo(null);
-        jd.setVisible(true);
+        dialog.pack();
+        dialog.setLocationRelativeTo(null);
+        dialog.setVisible(true);
     }
 
-    private void fcActionPerformed(ActionEvent evt) {                                            
-		String event = evt.getActionCommand();
-		if (event.equalsIgnoreCase("ApproveSelection")
-				|| event.equalsIgnoreCase("CancelSelection")) {
-			jd.setVisible(false);
-            jd.dispose();
-            
-        }
-    }
+    /** A thumbnail of the selected image, beside the file list. */
+    private static final class ImagePreview extends JComponent {
 
-}
+        private static final int THUMBNAIL_WIDTH = 90;
 
-class ImagePreview extends JComponent implements PropertyChangeListener {
-    ImageIcon thumbnail = null;
-    File file = null;
+        private ImageIcon thumbnail;
+        private File file;
 
-    public ImagePreview(JFileChooser fc) {
-        setPreferredSize(new Dimension(100, 50));
-        fc.addPropertyChangeListener(this);
-    }
-
-    public void loadImage() {
-        if (file == null) {
-            thumbnail = null;
-            return;
+        ImagePreview(JFileChooser chooser) {
+            setPreferredSize(new Dimension(100, 50));
+            chooser.addPropertyChangeListener(this::selectionChanged);
         }
 
-        //Don't use createImageIcon (which is a wrapper for getResource)
-        //because the image we're trying to load is probably not one
-        //of this program's own resources.
-        ImageIcon tmpIcon = new ImageIcon(file.getPath());
-        if (tmpIcon != null)
-            if (tmpIcon.getIconWidth() > 90)
-                thumbnail = new ImageIcon(tmpIcon.getImage().
-                                          getScaledInstance(90, -1,
-                                                      Image.SCALE_DEFAULT));
-            else //no need to miniaturize
-                thumbnail = tmpIcon;
-    }
-
-    public void propertyChange(PropertyChangeEvent e) {
-        boolean update = false;
-        String prop = e.getPropertyName();
-
-        //If the directory changed, don't show an image.
-        if (JFileChooser.DIRECTORY_CHANGED_PROPERTY.equals(prop)) {
-            file = null;
-            update = true;
-
-        //If a file became selected, find out which one.
-        } else if (JFileChooser.SELECTED_FILE_CHANGED_PROPERTY.equals(prop)) {
-            file = (File) e.getNewValue();
-            update = true;
-        }
-
-        //Update the preview accordingly.
-        if (update) {
+        private void selectionChanged(PropertyChangeEvent event) {
+            String property = event.getPropertyName();
+            if (JFileChooser.DIRECTORY_CHANGED_PROPERTY.equals(property)) {
+                file = null; // a new folder: no image selected
+            } else if (JFileChooser.SELECTED_FILE_CHANGED_PROPERTY.equals(property)) {
+                file = (File) event.getNewValue();
+            } else {
+                return;
+            }
             thumbnail = null;
             if (isShowing()) {
-                loadImage();
+                loadThumbnail();
                 repaint();
             }
         }
-    }
 
-    protected void paintComponent(Graphics g) {
-        if (thumbnail == null)
-            loadImage();
-
-        if (thumbnail != null) {
-            int x = getWidth()/2 - thumbnail.getIconWidth()/2;
-            int y = getHeight()/2 - thumbnail.getIconHeight()/2;
-
-            if (y < 0) {
-                y = 0;
+        private void loadThumbnail() {
+            if (file == null) {
+                thumbnail = null;
+                return;
             }
-
-            if (x < 5) {
-                x = 5;
-            }
-            thumbnail.paintIcon(this, g, x, y);
+            ImageIcon icon = new ImageIcon(file.getPath());
+            thumbnail = (icon.getIconWidth() > THUMBNAIL_WIDTH)
+                ? new ImageIcon(icon.getImage().getScaledInstance(THUMBNAIL_WIDTH, -1, Image.SCALE_DEFAULT))
+                : icon;
         }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            if (thumbnail == null) {
+                loadThumbnail();
+            }
+            if (thumbnail != null) {
+                int x = Math.max(5, (getWidth() / 2) - (thumbnail.getIconWidth() / 2));
+                int y = Math.max(0, (getHeight() / 2) - (thumbnail.getIconHeight() / 2));
+                thumbnail.paintIcon(this, g, x, y);
+            }
+        }
+
     }
 
 }
-

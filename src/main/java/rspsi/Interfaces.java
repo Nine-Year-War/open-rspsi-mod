@@ -1,0 +1,311 @@
+package rspsi;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.HashSet;
+import java.util.Set;
+
+import client.IfType;
+import client.Image24;
+
+/**
+ * Finding, creating and restructuring interfaces ({@link IfType#instances}).
+ *
+ * <p>A parent's children are three parallel arrays: {@link IfType#childID}, {@link IfType#childX}
+ * and {@link IfType#childY}. The editor calls an index into them a <i>layer</i>: later layers are
+ * drawn over earlier ones.
+ */
+public final class Interfaces {
+
+    /**
+     * Held while interfaces are drawn (by the game loop) and while their structure is changed
+     * (by the editor), so a frame never sees a parent whose child arrays are half replaced.
+     */
+    public static final Object LOCK = new Object();
+
+    /** Free interface IDs kept after the cache's own, for new interfaces. */
+    public static final int EXTRA_IDS = 22000;
+
+    private Interfaces() {
+    }
+
+    /** The interface with this ID, or null if there is none (or the ID is out of range). */
+    public static IfType get(int id) {
+        return isId(id) ? IfType.instances[id] : null;
+    }
+
+    /** Whether an interface may have this ID: 0 up to the last free ID. */
+    public static boolean isId(int id) {
+        return (IfType.instances != null) && (id >= 0) && (id < IfType.instances.length);
+    }
+
+    /** The highest ID an interface may have. */
+    public static int maxId() {
+        return IfType.instances.length - 1;
+    }
+
+    /** The first unused ID after the cache's own interfaces, or -1 if every ID is in use. */
+    public static int nextFreeId() {
+        for (int id = Math.max(0, IfType.instances.length - EXTRA_IDS); id < IfType.instances.length; id++) {
+            if (IfType.instances[id] == null) {
+                return id;
+            }
+        }
+        return -1;
+    }
+
+    /** Whether {@code container} is, or contains at any depth, the interface with this ID. */
+    public static boolean contains(IfType container, int id) {
+        return contains(container, id, new HashSet<>());
+    }
+
+    private static boolean contains(IfType iface, int id, Set<Integer> visited) {
+        if ((iface == null) || !visited.add(iface.id)) {
+            return false;
+        }
+        if (iface.id == id) {
+            return true;
+        }
+        if ((iface.type == IfType.TYPE_PARENT) && (iface.childID != null)) {
+            for (int childID : iface.childID) {
+                if (contains(get(childID), id, visited)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * A copy of an interface with a new ID: every field, with arrays copied so that editing one
+     * does not change the other. (Its children are the same interfaces as the original's.)
+     */
+    public static IfType copy(IfType source, int id) {
+        IfType copy = new IfType();
+        try {
+            for (Field field : IfType.class.getFields()) {
+                if (Modifier.isStatic(field.getModifiers())) {
+                    continue;
+                }
+                field.set(copy, copyValue(field.get(source)));
+            }
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException("Could not copy interface " + source.id, e);
+        }
+        copy.id = id;
+        return copy;
+    }
+
+    private static Object copyValue(Object value) {
+        if (value instanceof int[][] rows) {
+            int[][] copy = rows.clone();
+            for (int row = 0; row < copy.length; row++) {
+                copy[row] = (rows[row] == null) ? null : rows[row].clone();
+            }
+            return copy;
+        }
+        if (value instanceof Object[] array) {
+            return array.clone();
+        }
+        if (value instanceof int[] array) {
+            return array.clone();
+        }
+        return value;
+    }
+
+    /* Layers */
+
+    /** Inserts a child at a layer, moving the layers from there on up by one. */
+    public static void insertChild(IfType parent, int layer, int childID, int x, int y) {
+        synchronized (LOCK) {
+            int count = parent.childID.length + 1;
+            int[] ids = new int[count];
+            int[] xs = new int[count];
+            int[] ys = new int[count];
+            for (int i = 0; i < count; i++) {
+                int from = (i < layer) ? i : (i - 1);
+                if (i == layer) {
+                    ids[i] = childID;
+                    xs[i] = x;
+                    ys[i] = y;
+                } else {
+                    ids[i] = parent.childID[from];
+                    xs[i] = parent.childX[from];
+                    ys[i] = parent.childY[from];
+                }
+            }
+            setChildren(parent, ids, xs, ys);
+        }
+    }
+
+    /** Removes the child at a layer, moving the layers after it down by one. */
+    public static void removeChild(IfType parent, int layer) {
+        synchronized (LOCK) {
+            int count = parent.childID.length - 1;
+            int[] ids = new int[count];
+            int[] xs = new int[count];
+            int[] ys = new int[count];
+            for (int i = 0; i < count; i++) {
+                int from = (i < layer) ? i : (i + 1);
+                ids[i] = parent.childID[from];
+                xs[i] = parent.childX[from];
+                ys[i] = parent.childY[from];
+            }
+            setChildren(parent, ids, xs, ys);
+        }
+    }
+
+    /** Moves the child at layer {@code from} to layer {@code to}; the layers between shift to make room. */
+    public static void moveChild(IfType parent, int from, int to) {
+        if (from == to) {
+            return;
+        }
+        synchronized (LOCK) {
+            int id = parent.childID[from];
+            int x = parent.childX[from];
+            int y = parent.childY[from];
+            removeChild(parent, from);
+            insertChild(parent, to, id, x, y);
+        }
+    }
+
+    private static void setChildren(IfType parent, int[] ids, int[] xs, int[] ys) {
+        parent.childID = ids;
+        parent.childX = xs;
+        parent.childY = ys;
+    }
+
+    /* New interfaces */
+
+    /**
+     * Creates an empty interface of a type, replacing any with this ID. It belongs to the open
+     * interface (its {@link IfType#parentID}), or to itself if none is open.
+     */
+    public static IfType create(int id, int type) {
+        synchronized (LOCK) {
+            IfType iface = IfType.instances[id] = new IfType();
+            IfType topParent = Editor.topParent;
+            iface.delegateHover = -1;
+            iface.id = id;
+            iface.parentID = (topParent == null) ? id : topParent.parentID;
+            iface.type = type;
+            return iface;
+        }
+    }
+
+    /** Creates a new object of a type with the editor's defaults (Interface > Insert > New Object). */
+    public static void createDefault(int id, int type) {
+        switch (type) {
+            case IfType.TYPE_PARENT -> container(id, 512, 334);
+            case IfType.TYPE_INVENTORY -> inventory(id);
+            case IfType.TYPE_RECT -> create(id, IfType.TYPE_RECT).fill = false;
+            case IfType.TYPE_TEXT -> text(id);
+            case IfType.TYPE_IMAGE -> image(id);
+            case IfType.TYPE_MODEL -> model(id);
+            case IfType.TYPE_INVENTORY_TEXT -> inventoryText(id);
+            case 8 -> tooltip(id);
+            default -> create(id, type);
+        }
+    }
+
+    /** Creates an empty container. */
+    public static void container(int id, int width, int height) {
+        synchronized (LOCK) {
+            IfType iface = create(id, IfType.TYPE_PARENT);
+            iface.width = width;
+            iface.height = height;
+            setChildren(iface, new int[0], new int[0], new int[0]);
+        }
+    }
+
+    private static void inventory(int id) {
+        IfType iface = create(id, IfType.TYPE_INVENTORY);
+        iface.inventorySlotObjID = new int[0];
+        iface.inventorySlotObjCount = new int[0];
+        iface.inventorySlotOffsetX = new int[20];
+        iface.inventorySlotOffsetY = new int[20];
+        iface.inventorySlotImage = new Image24[20];
+        iface.inventorySlotImageName = new String[20];
+        iface.inventorySlotImageIndex = new int[20];
+        iface.inventoryOptions = new String[5];
+        iface.spellAction = "";
+        iface.spellName = "";
+        iface.font = Media.fonts[0];
+        iface.fontID = 0;
+    }
+
+    private static void text(int id) {
+        IfType iface = create(id, IfType.TYPE_TEXT);
+        iface.text = "";
+        iface.activeText = "";
+        iface.font = Media.fonts[0];
+        iface.fontID = 0;
+    }
+
+    private static void image(int id) {
+        IfType iface = create(id, IfType.TYPE_IMAGE);
+        iface.imageName = "";
+        iface.imageIndex = -1;
+        iface.activeImageName = "";
+        iface.activeImageIndex = -1;
+    }
+
+    private static void model(int id) {
+        IfType iface = create(id, IfType.TYPE_MODEL);
+        iface.modelType = -1;
+        iface.modelID = -1;
+        iface.activeModelType = -1;
+        iface.activeModelID = -1;
+        iface.seqID = -1;
+        iface.activeSeqID = -1;
+        iface.modelZoom = 128;
+        iface.modelPitch = 256;
+        iface.modelYaw = 64;
+    }
+
+    private static void inventoryText(int id) {
+        IfType iface = create(id, IfType.TYPE_INVENTORY_TEXT);
+        iface.inventorySlotObjID = new int[0];
+        iface.inventorySlotObjCount = new int[0];
+        iface.font = Media.fonts[0];
+        iface.fontID = 0;
+        iface.inventoryOptions = new String[5];
+    }
+
+    private static void tooltip(int id) {
+        IfType iface = create(id, 8);
+        iface.tooltip = "";
+        iface.spellAction = "";
+    }
+
+    /**
+     * Sizes a text to its longer string, or an image to its larger image (Edit > Set > Bounds()).
+     * Other types are left alone.
+     */
+    public static void fitBounds(IfType iface) {
+        if (iface.type == IfType.TYPE_TEXT) {
+            if ((iface.font != null) && !(isEmpty(iface.text) && isEmpty(iface.activeText))) {
+                iface.width = Math.max(iface.font.stringWidthTaggable(iface.text), iface.font.stringWidthTaggable(iface.activeText));
+                iface.height = iface.font.height;
+            }
+        } else if (iface.type == IfType.TYPE_IMAGE) {
+            Image24 image = iface.image;
+            Image24 active = iface.activeImage;
+            if ((image != null) && (active != null)) {
+                iface.width = Math.max(image.width, active.width);
+                iface.height = Math.max(image.height, active.height);
+            } else if (image != null) {
+                iface.width = image.width;
+                iface.height = image.height;
+            } else if (active != null) {
+                iface.width = active.width;
+                iface.height = active.height;
+            }
+        }
+    }
+
+    private static boolean isEmpty(String s) {
+        return (s == null) || s.isEmpty();
+    }
+
+}

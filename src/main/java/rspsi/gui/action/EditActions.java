@@ -1,0 +1,343 @@
+package rspsi.gui.action;
+
+import java.awt.Color;
+import java.io.IOException;
+import java.util.List;
+
+import javax.swing.JColorChooser;
+import javax.swing.JOptionPane;
+
+import client.IfType;
+import rspsi.Editor;
+import rspsi.IfTypeBean;
+import rspsi.Interfaces;
+import rspsi.Launcher;
+import rspsi.Media;
+import rspsi.Selected;
+import rspsi.gui.Workspace;
+
+/**
+ * The Edit menu: moving, resizing and restyling the selected objects, and reordering, duplicating
+ * and removing layers.
+ *
+ * <p>Layer operations take the selection in tree order and keep a running offset ({@code stage})
+ * for the layers already moved within the same parent, so several layers move as a block.
+ */
+public class EditActions {
+
+    /** The tool other cache data is edited with (Edit > Cache Editor). */
+    private static final String CACHE_EDITOR_JAR = "scape-editor.jar";
+
+    /** The names of the colours Edit > Set > Color can change, in {@link IfType} terms. */
+    private static final String[] COLOR_NAMES = {"color", "activeColor", "hoverColor", "activeHoverColor"};
+
+    /** What the selection must be for an action. */
+    private enum Check {
+        /** Anything. */
+        ANY,
+        /** Layers only, not the open interface as a whole. */
+        LAYERS,
+        /** Not a container's own selection or the open interface. */
+        NOT_PARENT
+    }
+
+    private final Workspace workspace;
+
+    public EditActions(Workspace workspace) {
+        this.workspace = workspace;
+    }
+
+    /**
+     * Whether the selection allows an action, telling the user why not.
+     *
+     * @param action what the action does, for the message ("move", "resize", ...).
+     */
+    private boolean check(String action, Check check) {
+        if (Editor.topParent == null) {
+            workspace.showMessage("Nothing Loaded.");
+            return false;
+        }
+        if (Editor.selection.isEmpty()) {
+            workspace.showMessage("No layer selected.");
+            return false;
+        }
+        for (Selected selected : Editor.selection) {
+            boolean refused = switch (check) {
+                case ANY -> false;
+                case LAYERS -> selected.layer() < 0;
+                case NOT_PARENT -> (selected.component() == selected.parent()) || (selected.component() == Editor.topParent);
+            };
+            if (refused) {
+                workspace.showMessage("Cannot " + action + " Top Parent.");
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Edit > Move: sets or changes (with + or -) the selected layers' positions. */
+    public void move() {
+        if (!check("move", Check.LAYERS)) {
+            return;
+        }
+        String[] position = workspace.promptForNumbers("Move",
+            new String[]{"X: (use +/- for relative movement)", "Y: (use +/- for relative movement)"}, Workspace.RELATIVE);
+        if (position == null) {
+            return;
+        }
+
+        for (Selected selected : Editor.selection) {
+            IfType parent = selected.parent();
+            int layer = selected.layer();
+            parent.childX[layer] = Workspace.applyRelative(parent.childX[layer], position[0]);
+            parent.childY[layer] = Workspace.applyRelative(parent.childY[layer], position[1]);
+        }
+
+        workspace.propertyPanel.update();
+        workspace.layerTree.update();
+    }
+
+    /** Edit > Resize: sets or changes (with + or -) the selected objects' sizes. */
+    public void resize() {
+        if (!check("resize", Check.ANY)) {
+            return;
+        }
+        String[] size = workspace.promptForNumbers("Resize",
+            new String[]{"Width: (use +/- for relative change)", "Height: (use +/- for relative change)"}, Workspace.RELATIVE);
+        if (size == null) {
+            return;
+        }
+
+        for (Selected selected : Editor.selection) {
+            IfType component = selected.component();
+            component.width = Workspace.applyRelative(component.width, size[0]);
+            component.height = Workspace.applyRelative(component.height, size[1]);
+        }
+        workspace.propertyPanel.update();
+    }
+
+    /** Edit > Cache Editor: starts the cache editor. */
+    public void openCacheEditor() {
+        try {
+            Launcher.startJar(CACHE_EDITOR_JAR);
+        } catch (IOException e) {
+            workspace.showMessage("Could not start the cache editor: " + e.getMessage());
+        }
+    }
+
+    /** Edit > Set > Bounds(): sizes texts and images to their content. */
+    public void fitBounds() {
+        if (!check("set bounds of", Check.ANY)) {
+            return;
+        }
+        for (Selected selected : Editor.selection) {
+            if (selected.component() != null) {
+                Interfaces.fitBounds(selected.component());
+            }
+        }
+        workspace.propertyPanel.update();
+    }
+
+    /** Edit > Set > Font. */
+    public void setFont() {
+        if (!check("change font of", Check.NOT_PARENT)) {
+            return;
+        }
+        int maxFontId = Media.fonts.length - 1;
+        String[] input = workspace.promptForNumbers("Set Font", new String[]{"Font ID: (0 to " + maxFontId + ")"}, Workspace.INTEGER);
+        if (input == null) {
+            return;
+        }
+        int fontId = Integer.parseInt(input[0]);
+        if ((fontId < 0) || (fontId > maxFontId)) {
+            workspace.showMessage("The font ID must be from 0 to " + maxFontId + ".");
+            return;
+        }
+
+        for (Selected selected : Editor.selection) {
+            new IfTypeBean(selected.component()).setFontID(fontId);
+        }
+        workspace.propertyPanel.update();
+    }
+
+    /** Edit > Set > Color: sets one of the selected objects' colours. */
+    public void setColor() {
+        if (!check("change color of", Check.NOT_PARENT)) {
+            return;
+        }
+        int which = JOptionPane.showOptionDialog(workspace, "Color Type:", "Set Color", JOptionPane.DEFAULT_OPTION,
+            JOptionPane.QUESTION_MESSAGE, null, COLOR_NAMES, COLOR_NAMES[0]);
+        if (which == JOptionPane.CLOSED_OPTION) {
+            return;
+        }
+        Color color = JColorChooser.showDialog(workspace, "Choose Color", new Color(0));
+        if (color == null) {
+            return;
+        }
+
+        for (Selected selected : Editor.selection) {
+            IfTypeBean bean = new IfTypeBean(selected.component());
+            switch (which) {
+                case 0 -> bean.setColor(color);
+                case 1 -> bean.setActiveColor(color);
+                case 2 -> bean.setHoverColor(color);
+                case 3 -> bean.setActiveHoverColor(color);
+                default -> {
+                }
+            }
+        }
+        workspace.propertyPanel.update();
+    }
+
+    /* Layers */
+
+    /** Edit > Layer > Move To Top: the selected layers go to the bottom-most layers (drawn first). */
+    public void moveToTop() {
+        if (!check("move", Check.LAYERS)) {
+            return;
+        }
+        List<Selected> selection = Editor.selection;
+        int stage = 0;
+        for (int i = 0; i < selection.size(); i++) {
+            Selected selected = selection.get(i);
+            if ((i > 0) && (selected.parent() != selection.get(i - 1).parent())) {
+                stage = 0;
+            }
+            Interfaces.moveChild(selected.parent(), selected.layer(), stage);
+            stage++;
+        }
+        workspace.layerTree.update();
+    }
+
+    /** Edit > Layer > Move To...: the selected layers go to a layer. */
+    public void moveTo() {
+        if (!check("move", Check.LAYERS)) {
+            return;
+        }
+        String[] input = workspace.promptForNumbers("Move Layer To", new String[]{"Layer: (use +/- for relative movement)"}, Workspace.RELATIVE);
+        if (input == null) {
+            return;
+        }
+
+        int to = Integer.parseInt(input[0]);
+        if (to < 0) {
+            workspace.showMessage("Destination layer must be greater than -1.");
+            return;
+        }
+        List<Selected> selection = Editor.selection;
+        for (Selected selected : selection) {
+            if (to >= selected.parent().childID.length) {
+                workspace.showMessage("Destination layer must not exceed container size.");
+                return;
+            }
+        }
+
+        int stage = 0;
+        int parentStage = 0;
+        for (int i = 0; i < selection.size(); i++) {
+            Selected selected = selection.get(i);
+            IfType parent = selected.parent();
+            int from = selected.layer();
+
+            if ((i > 0) && (parent != selection.get(i - 1).parent())) {
+                stage = 0;
+            }
+            if ((selection.size() > (i + 1)) && (selected.parentLayer() != selection.get(i + 1).parentLayer())) {
+                parentStage++;
+            }
+            if ((to > from) && (selection.size() > 1)) {
+                parentStage--;
+            }
+
+            if (to < from) {
+                Interfaces.moveChild(parent, from, to + stage);
+            } else {
+                Interfaces.moveChild(parent, from - stage, to - parentStage);
+            }
+            stage++;
+        }
+        workspace.layerTree.update();
+    }
+
+    /** Edit > Layer > Move To Bottom: the selected layers go to the top-most layer (drawn last). */
+    public void moveToBottom() {
+        if (!check("move", Check.LAYERS)) {
+            return;
+        }
+        List<Selected> selection = Editor.selection;
+        int stage = 0;
+        for (int i = 0; i < selection.size(); i++) {
+            Selected selected = selection.get(i);
+            IfType parent = selected.parent();
+            if ((i > 0) && (parent != selection.get(i - 1).parent())) {
+                stage = 0;
+            }
+            Interfaces.moveChild(parent, selected.layer() - stage, parent.childID.length - 1);
+            stage++;
+        }
+        workspace.layerTree.update();
+    }
+
+    /**
+     * Edit > Layer > Duplicate: copies each selected object to a new ID (asked for each) and adds
+     * the copy as the layer after it, at the same position.
+     */
+    public void duplicate() {
+        if (!check("duplicate self /", Check.NOT_PARENT)) {
+            return;
+        }
+        List<Selected> selection = Editor.selection;
+        for (int i = 0; i < selection.size(); i++) {
+            String[] input = workspace.promptForNumbers("Duplicate",
+                new String[]{"New Duplicate ID: (Next free interface: " + Interfaces.nextFreeId() + ")"}, Workspace.RELATIVE);
+            if (input == null) {
+                return;
+            }
+
+            int id = Integer.parseInt(input[0]);
+            if (!Interfaces.isId(id)) {
+                workspace.showMessage("The ID must be from 0 to " + Interfaces.maxId() + ".");
+                return;
+            }
+            if ((Interfaces.get(id) != null) && (workspace.confirm("Interface " + id + " is in use. Replace it with the duplicate?",
+                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION)) {
+                return;
+            }
+
+            Selected selected = selection.get(i);
+            IfType parent = selected.parent();
+            int layer = selected.layer() + 1;
+            synchronized (Interfaces.LOCK) {
+                IfType.instances[id] = Interfaces.copy(selected.component(), id);
+                Interfaces.insertChild(parent, layer, id, parent.childX[(layer - 1) + i], parent.childY[(layer - 1) + i]);
+            }
+        }
+        workspace.layerTree.update();
+    }
+
+    /** Edit > Layer > Remove: takes the selected layers out of their containers (the interfaces stay). */
+    public void remove() {
+        if (!check("remove self /", Check.NOT_PARENT)) {
+            return;
+        }
+        List<Selected> selection = Editor.selection;
+        for (Selected selected : selection) {
+            if ((selected.component() == selected.parent()) || (selected.component() == Editor.topParent)) {
+                workspace.showMessage("Cannot remove self / top parent.");
+                return;
+            }
+        }
+
+        int stage = 0;
+        for (int i = 0; i < selection.size(); i++) {
+            Selected selected = selection.get(i);
+            if ((stage != 0) && (selected.parent() != selection.get(i - 1).parent())) {
+                stage = 0;
+            }
+            Interfaces.removeChild(selected.parent(), selected.layer() - stage);
+            stage++;
+        }
+        workspace.layerTree.update();
+    }
+
+}

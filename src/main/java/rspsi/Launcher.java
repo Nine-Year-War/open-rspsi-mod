@@ -1,4 +1,4 @@
-package rspsi.gui;
+package rspsi;
 
 import java.io.File;
 import java.io.IOException;
@@ -6,13 +6,17 @@ import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.List;
 
-import rspsi.Main;
+/**
+ * Starts Java programs: a fresh copy of the editor (the Refresh button), or another tool's jar.
+ */
+public final class Launcher {
 
-public class ProcessManager {
+    private Launcher() {
+    }
 
     /**
-     * The java executable of the running JVM. Child processes must use the same runtime:
-     * a different {@code java} on the PATH may be too old to load classes built for this JDK.
+     * The java executable of the running JVM. Child processes must use the same runtime: a
+     * different {@code java} on the PATH may be too old to load classes built for this JDK.
      */
     public static String javaExecutable() {
         return ProcessHandle.current().info().command().orElse("java");
@@ -25,13 +29,14 @@ public class ProcessManager {
      *
      * @return false if the new copy could not be started; this one then keeps running.
      */
-    public static boolean restartApplication() {
+    public static boolean restart() {
         List<String> command = new ArrayList<>();
         command.add(javaExecutable());
         for (String arg : ManagementFactory.getRuntimeMXBean().getInputArguments()) {
             // A debugger agent would clash with this process over its port.
-            if (!arg.startsWith("-agentlib:jdwp") && !arg.startsWith("-Xrunjdwp") && !arg.equals("-Xdebug"))
+            if (!arg.startsWith("-agentlib:jdwp") && !arg.startsWith("-Xrunjdwp") && !arg.equals("-Xdebug")) {
                 command.add(arg);
+            }
         }
         command.add("-cp");
         command.add(System.getProperty("java.class.path"));
@@ -39,16 +44,28 @@ public class ProcessManager {
 
         try {
             new ProcessBuilder(command)
-                    .directory(new File(System.getProperty("user.dir")))
-                    .inheritIO()
-                    .start();
+                .directory(new File(System.getProperty("user.dir")))
+                .inheritIO()
+                .start();
         } catch (IOException e) {
-            System.err.println("Could not restart RSPSi: " + e);
-            e.printStackTrace();
+            Log.error("Could not restart RSPSi", e);
             return false;
         }
-        System.out.println("Restarted RSPSi; closing this instance.");
+        Log.info("Restarted RSPSi; closing this instance.");
         System.exit(0);
         return true;
     }
+
+    /**
+     * Starts a jar in the working directory on this JVM's runtime.
+     *
+     * @throws IOException if the jar is not there or cannot be started.
+     */
+    public static void startJar(String jar) throws IOException {
+        if (!new File(jar).isFile()) {
+            throw new IOException(jar + " is not in " + new File("").getAbsolutePath());
+        }
+        new ProcessBuilder(javaExecutable(), "-jar", jar).start();
+    }
+
 }

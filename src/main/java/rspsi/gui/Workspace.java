@@ -1,109 +1,124 @@
 package rspsi.gui;
 
-import java.awt.*;
-import java.awt.event.*;
+import java.awt.BorderLayout;
+import java.awt.Dimension;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.util.Arrays;
 
-import javax.swing.*;
+import javax.swing.ImageIcon;
+import javax.swing.JFrame;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
 
 import client.Draw2D;
 import client.Draw3D;
 import client.DrawArea;
 import client.Game;
 import client.IfType;
+import client.Image24;
 import client.Signlink;
-import rspsi.Main;
-import rspsi.Rspsi;
-import rspsi.SplashScreen;
+import rspsi.Editor;
+import rspsi.Interfaces;
+import rspsi.Log;
+import rspsi.Media;
+import rspsi.Selected;
 
 /**
- * The editor window. It is also the game client (running offline from the editor's cache), whose
- * screen shows the interfaces being edited.
+ * The editor window. It is also the game client, running offline from the editor's cache, and its
+ * game screen shows the interface being edited.
  */
-public class Workspace extends Game implements ActionListener {
+public class Workspace extends Game {
 
-	/** Where the editor's cache lives, relative to the working directory. */
-	public static final String CACHE_DIR = ".file_store/.cache/";
+    /** Where the editor's cache lives, relative to the working directory. */
+    public static final String CACHE_DIR = ".file_store/.cache/";
+    /** The window icon. */
+    private static final String ICON_FILE = ".file_store/media/Logo.png";
 
-	/** The game image size. */
-	private static final int GAME_WIDTH = 765, GAME_HEIGHT = 503;
+    /** {@link #promptForNumbers} kind: plain whole numbers. */
+    public static final int INTEGER = 0;
+    /** {@link #promptForNumbers} kind: whole numbers that may start with + or - (relative changes). */
+    public static final int RELATIVE = 1;
 
-	/** Colour of the outline around the selected objects (View > Outline). */
-	private static final int OUTLINE_COLOR = 0xeeeeee;
+    /** The game image size. */
+    private static final int GAME_WIDTH = 765;
+    private static final int GAME_HEIGHT = 503;
 
-	public Menu menu = new Menu(this);
-	public PropSheet propSheet = new PropSheet(this);
-	public Tree tree = new Tree(this);
-	public SplashScreen splashScreen = new SplashScreen(this);
-	public Magnifier magnifier = new Magnifier(this);
-	public ValuesEditor valuesEditor = new ValuesEditor(this);
+    /** Colour of the outline around the selected objects (View > Outline). */
+    private static final int OUTLINE_COLOR = 0xeeeeee;
+    /** How opaque the shading inside the outline is (View > Shaded), out of 256. */
+    private static final int SHADE_ALPHA = 128;
+    /** How opaque the reference image is (View > Reference), out of 256. */
+    private static final int REFERENCE_ALPHA = 128;
 
-	/**
-	 * The interface shown over the whole game screen (the Fullscreen region), or -1. The client
-	 * has no such region, so the editor draws it (see {@link #draw}).
-	 */
-	public volatile int fullscreenInterfaceID = -1;
-	private DrawArea areaFullscreen;
-	private int[] fullscreenLineOffsets;
+    public final EditorMenuBar menuBar = new EditorMenuBar(this);
+    public final LayerTree layerTree = new LayerTree(this);
+    public final PropertyPanel propertyPanel = new PropertyPanel(this);
+    public final ScriptEditor scriptEditor = new ScriptEditor(this);
+    public final Magnifier magnifier = new Magnifier(this);
 
-    public static void main(String[] args) {
-        new Workspace();
-    }
+    /** The panel holding the game screen. */
+    public final JPanel gamePanel = new JPanel(new BorderLayout());
+    private final JFrame window = new JFrame("Main - Jar");
+
+    /**
+     * The interface shown over the whole game screen (the Fullscreen region), or -1. The client
+     * has no such region, so the editor draws it (see {@link #draw}).
+     */
+    public volatile int fullscreenInterfaceID = -1;
+    private DrawArea areaFullscreen;
+    private int[] fullscreenLineOffsets;
+
+    /** The last frame error reported, so a failure repeating every frame is logged once. */
+    private String lastFrameError;
 
     public Workspace() {
-        super();
-        try {
-            initUI();
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        Editor.workspace = this;
+
+        // The client runs offline, reading everything from the editor's own cache.
+        Signlink.cacheDirectory = CACHE_DIR;
+        Game.offline = true;
+        Game.setDefaults();
+        Signlink.startpriv();
+
+        gamePanel.setPreferredSize(new Dimension(GAME_WIDTH, GAME_HEIGHT));
+        gamePanel.add(this, BorderLayout.CENTER);
+
+        JPanel westPanel = new JPanel(new BorderLayout());
+        westPanel.add(gamePanel, BorderLayout.NORTH);
+        westPanel.add(magnifier, BorderLayout.CENTER);
+        westPanel.add(scriptEditor, BorderLayout.EAST);
+
+        JPanel eastPanel = new JPanel(new BorderLayout());
+        eastPanel.setPreferredSize(new Dimension(265, GAME_HEIGHT));
+        eastPanel.add(menuBar, BorderLayout.NORTH);
+        eastPanel.add(layerTree, BorderLayout.CENTER);
+        eastPanel.add(propertyPanel, BorderLayout.SOUTH);
+
+        window.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        window.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                menuBar.fileActions.exit();
+            }
+        });
+        window.setIconImage(new ImageIcon(ICON_FILE).getImage());
+        window.setMinimumSize(new Dimension(800, 380));
+        window.setResizable(true);
+        window.setLayout(new BorderLayout());
+        window.getContentPane().add(westPanel, BorderLayout.LINE_START);
+        window.getContentPane().add(eastPanel, BorderLayout.CENTER);
+
+        initEmbedded(GAME_WIDTH, GAME_HEIGHT);
+        window.pack();
+        window.setVisible(true);
+        window.setLocationRelativeTo(null);
     }
 
-    JPanel clientPanel;
-
-    public void initUI() {
-        try {
-            UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-
-            // The client runs offline, reading everything from the editor's own cache.
-            Signlink.cacheDirectory = CACHE_DIR;
-            Game.offline = true;
-            Game.setDefaults();
-            Signlink.startpriv();
-
-            clientPanel = new JPanel(new BorderLayout());
-            clientPanel.setPreferredSize(new Dimension(GAME_WIDTH, GAME_HEIGHT));
-            clientPanel.add(this, BorderLayout.CENTER);
-
-            JPanel westPanel = new JPanel(new BorderLayout());
-            westPanel.add(clientPanel, BorderLayout.NORTH);
-            westPanel.add(magnifier.getMagnifier(), BorderLayout.CENTER);
-            westPanel.add(valuesEditor.getEditorPane(), BorderLayout.EAST);
-
-            JPanel eastPanel = new JPanel(new BorderLayout());
-            eastPanel.setPreferredSize(new Dimension(265, GAME_HEIGHT));
-            eastPanel.add(menu.getMenuBar(), BorderLayout.NORTH);
-            eastPanel.add(tree.getTreePane(), BorderLayout.CENTER);
-            eastPanel.add(propSheet.getPropPane(), BorderLayout.SOUTH);
-
-            editorFrame = new JFrame(frameTitle);
-            editorFrame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
-            editorFrame.setIconImage(splashScreen.getIconImage());
-            editorFrame.setMinimumSize(new Dimension(800, 380));
-            editorFrame.setResizable(true);
-
-            editorFrame.setLayout(new BorderLayout());
-            editorFrame.getContentPane().add(westPanel, BorderLayout.LINE_START);
-            editorFrame.getContentPane().add(eastPanel, BorderLayout.CENTER);
-
-            initEmbedded(GAME_WIDTH, GAME_HEIGHT);
-            editorFrame.pack();
-            editorFrame.setVisible(true);
-            editorFrame.setLocationRelativeTo(null);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+    /** The editor window. */
+    public JFrame getWindow() {
+        return window;
     }
 
     /* The game client */
@@ -111,25 +126,26 @@ public class Workspace extends Game implements ActionListener {
     @Override
     public void load() throws IOException {
         super.load();
-        if (errorLoading || errorStarted)
+        if (errorLoading || errorStarted) {
             return;
+        }
 
         // Room for new interfaces after the cache's own.
-        IfType.instances = Arrays.copyOf(IfType.instances, IfType.instances.length + Rspsi.EXTRA_IDS);
-        Rspsi.init(fonts, archiveMedia);
+        IfType.instances = Arrays.copyOf(IfType.instances, IfType.instances.length + Interfaces.EXTRA_IDS);
+        Media.init(fonts, archiveMedia);
 
         startOffline();
         localPlayer.name = "Command";
     }
 
     /**
-     * Updates the game under {@link Rspsi#LOCK}. A failure (from interface data the editor has
-     * left inconsistent) is logged and the tick skipped, instead of ending the game loop, which
+     * Updates the game under {@link Interfaces#LOCK}. A failure (from interface data the editor
+     * has left inconsistent) is logged and the tick skipped, instead of ending the game loop, which
      * would unload the client and leave the preview dead.
      */
     @Override
     public void update() throws IOException {
-        synchronized (Rspsi.LOCK) {
+        synchronized (Interfaces.LOCK) {
             try {
                 super.update();
             } catch (RuntimeException | StackOverflowError e) {
@@ -138,62 +154,10 @@ public class Workspace extends Game implements ActionListener {
         }
     }
 
-    /** The last frame error reported, so a failure repeating every frame is logged once. */
-    private String lastFrameError;
-
-    private void reportFrameError(String stage, Throwable e) {
-        String message = stage + ": " + e;
-        if (!message.equals(lastFrameError)) {
-            lastFrameError = message;
-            System.err.println("Could not " + stage + " the preview; skipping the frame.");
-            e.printStackTrace();
-        }
-    }
-
-    /** Chat commands starting with "/" are the editor's and are never sent. */
-    @Override
-    protected boolean handleClientCommand(String command) {
-        if (!command.startsWith("/"))
-            return false;
-        if (command.equalsIgnoreCase("/lockmag") && magnifier != null)
-            magnifier.setLocked(true, mouseX, mouseY);
-        return true;
-    }
-
-    /** Draws the reference image, and the outline and shading of the selected objects. */
-    @Override
-    protected void drawInterfaceOverlay(IfType parent, int x, int y, int scrollY) {
-        if (Main.showReference && Main.reference != null && parent == Main.topParent)
-            Main.reference.draw(x, y, 128);
-
-        IfType[] editing = Main.editing;
-        IfType[] editingParents = Main.editingParents;
-        int[] editingLayers = Main.editingLayers;
-        if (!Main.outline || editing == null || editingParents == null || editingLayers == null)
-            return;
-
-        for (int i = 0; i < editing.length && i < editingParents.length && i < editingLayers.length; i++) {
-            IfType selected = editing[i];
-            if (editingParents[i] != parent || selected == null)
-                continue;
-
-            int left = x, top = y;
-            int layer = editingLayers[i];
-            if (layer >= 0 && parent.childX != null && layer < parent.childX.length) {
-                left += parent.childX[layer] + selected.x;
-                top += parent.childY[layer] - scrollY + selected.y;
-            }
-
-            Draw2D.drawRect(left - 1, top - 1, selected.width + 2, selected.height + 2, OUTLINE_COLOR);
-            if (Main.shaded)
-                Draw2D.fillRect(left, top, selected.width, selected.height, OUTLINE_COLOR, 128);
-        }
-    }
-
-    /** Draws a frame under {@link Rspsi#LOCK}; see {@link #update} for how failures are handled. */
+    /** Draws a frame under {@link Interfaces#LOCK}; see {@link #update} for how failures are handled. */
     @Override
     public void draw() throws IOException {
-        synchronized (Rspsi.LOCK) {
+        synchronized (Interfaces.LOCK) {
             try {
                 drawFrame();
             } catch (RuntimeException | StackOverflowError e) {
@@ -202,10 +166,18 @@ public class Workspace extends Game implements ActionListener {
         }
     }
 
+    private void reportFrameError(String stage, Throwable e) {
+        String message = stage + ": " + e;
+        if (!message.equals(lastFrameError)) {
+            lastFrameError = message;
+            Log.error("Could not " + stage + " the preview; skipping the frame", e);
+        }
+    }
+
     /** Draws the Fullscreen region over the whole game screen when it has an interface open. */
     private void drawFrame() throws IOException {
         int fullscreenID = fullscreenInterfaceID;
-        if (!ingame || fullscreenID == -1 || errorLoading || errorStarted || errorHost) {
+        if (!ingame || (fullscreenID == -1) || errorLoading || errorStarted || errorHost) {
             super.draw();
             return;
         }
@@ -213,8 +185,9 @@ public class Workspace extends Game implements ActionListener {
         if (areaFullscreen == null) {
             areaFullscreen = new DrawArea(GAME_WIDTH, GAME_HEIGHT);
             fullscreenLineOffsets = new int[GAME_HEIGHT];
-            for (int row = 0; row < GAME_HEIGHT; row++)
+            for (int row = 0; row < GAME_HEIGHT; row++) {
                 fullscreenLineOffsets[row] = row * GAME_WIDTH;
+            }
         }
 
         int[] lineOffset = Draw3D.lineOffset;
@@ -222,22 +195,69 @@ public class Workspace extends Game implements ActionListener {
         Draw3D.lineOffset = fullscreenLineOffsets;
         Draw2D.clear();
         drawFullscreenInterface(fullscreenID);
-        if (viewportInterfaceID != -1)
+        if (viewportInterfaceID != -1) {
             drawFullscreenInterface(viewportInterfaceID);
+        }
         Draw3D.lineOffset = lineOffset;
         blit(areaFullscreen, 0, 0);
     }
 
     private void drawFullscreenInterface(int id) {
-        IfType rsi = IfType.instances[id];
-        if (rsi == null)
+        IfType iface = Interfaces.get(id);
+        if (iface == null) {
             return;
-        // As the editor always has: a screen-sized parent is stretched over the whole game.
-        if (rsi.width == 512 && rsi.height == 334 && rsi.type == 0) {
-            rsi.width = GAME_WIDTH;
-            rsi.height = GAME_HEIGHT;
         }
-        drawParentInterface(rsi, 0, 10, 0);
+        // As the editor always has: a screen-sized parent is stretched over the whole game.
+        if ((iface.width == 512) && (iface.height == 334) && (iface.type == IfType.TYPE_PARENT)) {
+            iface.width = GAME_WIDTH;
+            iface.height = GAME_HEIGHT;
+        }
+        drawParentInterface(iface, 0, 10, 0);
+    }
+
+    /** Draws the reference image, and the outline and shading of the selected objects. */
+    @Override
+    protected void drawInterfaceOverlay(IfType parent, int x, int y, int scrollY) {
+        Image24 reference = Editor.reference;
+        if (Editor.showReference && (reference != null) && (parent == Editor.topParent)) {
+            reference.draw(x, y, REFERENCE_ALPHA);
+        }
+
+        if (!Editor.outline) {
+            return;
+        }
+
+        for (Selected selected : Editor.selection) {
+            IfType component = selected.component();
+            if ((selected.parent() != parent) || (component == null)) {
+                continue;
+            }
+
+            int left = x;
+            int top = y;
+            int layer = selected.layer();
+            if ((layer >= 0) && (parent.childX != null) && (layer < parent.childX.length)) {
+                left += parent.childX[layer] + component.x;
+                top += (parent.childY[layer] - scrollY) + component.y;
+            }
+
+            Draw2D.drawRect(left - 1, top - 1, component.width + 2, component.height + 2, OUTLINE_COLOR);
+            if (Editor.shaded) {
+                Draw2D.fillRect(left, top, component.width, component.height, OUTLINE_COLOR, SHADE_ALPHA);
+            }
+        }
+    }
+
+    /** Chat commands starting with "/" are the editor's and are never sent. */
+    @Override
+    protected boolean handleClientCommand(String command) {
+        if (!command.startsWith("/")) {
+            return false;
+        }
+        if (command.equalsIgnoreCase("/lockmag")) {
+            magnifier.setLocked(true, mouseX, mouseY);
+        }
+        return true;
     }
 
     /** Redraws every interface area. */
@@ -258,87 +278,75 @@ public class Workspace extends Game implements ActionListener {
         updateInterfaces();
     }
 
-    /** Shows a message in the chat box. */
-    public void pushMessage(String message, int type, String name) {
-        addMessage(type, name, message);
+    /* Dialogs */
+
+    /** Shows a message. */
+    public void showMessage(String message) {
+        JOptionPane.showMessageDialog(this, message);
     }
 
-    /* The editor window */
-
-    public void promptForNotice(String subTitle) {
-		JOptionPane.showMessageDialog(this, subTitle);
+    /**
+     * Asks a question.
+     *
+     * @param optionType a {@link JOptionPane} option type, such as {@link JOptionPane#YES_NO_OPTION}.
+     * @return the {@link JOptionPane} option chosen.
+     */
+    public int confirm(String message, int optionType) {
+        return JOptionPane.showConfirmDialog(this, message, "", optionType);
     }
 
-    public int promptForConfirm(String subTitle, int optionType) {
-		int option = JOptionPane.showConfirmDialog(this, subTitle, "", optionType);
-		return option;
-    }
-
-    public String[] promptForInput(String frameTitle, String[] subTitles, int howMany, int type) {
-		String[] values = new String[howMany];
-        int stage = 0;
-		stages: do {
-			String input = JOptionPane.showInputDialog(this, subTitles[stage], frameTitle, 3);
-			if (input == null)
-				return null;
-			else if (input.equalsIgnoreCase("")) {
-				promptForNotice("Input is required");
-				continue stages;
-			} else
-				try {
-					if (type == 0)
-						values[stage] = "" + Integer.parseInt(input);
-					else if (type == 1) {
-						if (input.startsWith("+"))
-							values[stage] = "+" + Integer.parseInt(input.replace("+", ""));
-						else if (input.startsWith("-"))
-							values[stage] = "-" + Integer.parseInt(input.replace("-", ""));
-						else
-							values[stage] = "" + Integer.parseInt(input);
-					}
-					stage++;
-					continue stages;
-				} catch (NumberFormatException nfe) {
-					promptForNotice("Numeral characters only");
-					continue stages;
-				}
-		} while (stage != howMany);
-		return values;
-    }
-
-    @Override
-    public void actionPerformed(ActionEvent evt) {
-        String cmd = evt.getActionCommand();
-        if (cmd != null) {
-        	//
+    /**
+     * Asks for whole numbers, one prompt each, until each is a number or the user cancels.
+     *
+     * @param kind {@link #INTEGER}, or {@link #RELATIVE} to keep a leading + or - (as in "+5").
+     * @return the numbers as typed (normalised), or null if cancelled.
+     */
+    public String[] promptForNumbers(String title, String[] labels, int kind) {
+        String[] values = new String[labels.length];
+        int index = 0;
+        while (index < labels.length) {
+            String input = JOptionPane.showInputDialog(this, labels[index], title, JOptionPane.QUESTION_MESSAGE);
+            if (input == null) {
+                return null;
+            }
+            if (input.isEmpty()) {
+                showMessage("Input is required");
+                continue;
+            }
+            try {
+                values[index] = normalise(input, kind);
+                index++;
+            } catch (NumberFormatException e) {
+                showMessage("Numeral characters only");
+            }
         }
-
+        return values;
     }
 
-	public JFrame getFrame() {
-		return editorFrame;
-	}
+    private static String normalise(String input, int kind) {
+        if (kind == RELATIVE) {
+            if (input.startsWith("+")) {
+                return "+" + Integer.parseInt(input.replace("+", ""));
+            }
+            if (input.startsWith("-")) {
+                return "-" + Integer.parseInt(input.replace("-", ""));
+            }
+        }
+        return Integer.toString(Integer.parseInt(input));
+    }
 
-	public Tree getTree() {
-		return tree;
-	}
+    /**
+     * Applies a number from {@link #promptForNumbers} with {@link #RELATIVE}: "+n" adds n, "-n"
+     * subtracts it, and anything else replaces the value.
+     */
+    public static int applyRelative(int value, String change) {
+        if (change.startsWith("+")) {
+            return value + Integer.parseInt(change.substring(1));
+        }
+        if (change.startsWith("-")) {
+            return value - Integer.parseInt(change.substring(1));
+        }
+        return Integer.parseInt(change);
+    }
 
-	public PropSheet getPropSheet() {
-		return propSheet;
-	}
-
-	public Magnifier getMagnifier() {
-		return magnifier;
-	}
-
-	public void setMagnifier(Magnifier magnifier) {
-		this.magnifier = magnifier;
-	}
-
-	public ValuesEditor getValuesEditor() {
-		return valuesEditor;
-	}
-
-    private String frameTitle = "Main - Jar";
-    private JFrame editorFrame;
 }
