@@ -37,6 +37,9 @@ repositories {
 }
 
 dependencies {
+    // Used by the game client for BZip2 and gzip decoding.
+    implementation("org.apache.commons:commons-compress:1.28.0")
+
     // https://mvnrepository.com/artifact/com.l2fprod/l2fprod-common-all
     implementation("com.l2fprod:l2fprod-common-all:7.3")
 
