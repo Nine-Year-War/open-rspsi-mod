@@ -171,8 +171,11 @@ public class Tree extends JScrollPane implements TreeSelectionListener {
 	        Main.editingParents[abc] = node.layer() == -1 ? Main.topParent : node.parent();
 		}
 
-		// Show the new selection's outline in every interface area straight away.
+		// Show the new selection: its outline in every interface area, and its values in the
+		// property sheet and Values Editor (which used to update only after an edit, and never).
 		workspace.updateInterfaces();
+		workspace.getPropSheet().update();
+		workspace.getValuesEditor().update();
 	}
 
 	public String tooltipForChild(int id, IfType parent) {
