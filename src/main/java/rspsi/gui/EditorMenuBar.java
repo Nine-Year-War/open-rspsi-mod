@@ -1,27 +1,33 @@
 package rspsi.gui;
 
-import javax.swing.ImageIcon;
-import javax.swing.JButton;
+import java.awt.Toolkit;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.util.function.Consumer;
+
+import javax.swing.ButtonGroup;
 import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
-import javax.swing.JOptionPane;
+import javax.swing.JRadioButtonMenuItem;
+import javax.swing.KeyStroke;
 
 import rspsi.Backups;
 import rspsi.Editor;
-import rspsi.Launcher;
+import rspsi.History;
 import rspsi.gui.action.EditActions;
 import rspsi.gui.action.FileActions;
 import rspsi.gui.action.InterfaceActions;
 import rspsi.gui.action.ViewActions;
 
 /**
- * The editor's menu bar: a Refresh button, then File, Edit, View, Interface, Tools and Help.
+ * The editor's menu bar: File, Edit, View, Interface, Tools and Help.
+ *
+ * <p>Shortcuts are shown here, but handled by {@link Shortcuts} (they must work while the game
+ * screen, which is not a Swing component, has the keyboard).
  */
 public class EditorMenuBar extends JMenuBar {
-
-    private static final String REFRESH_ICON = "./Images/refresh.png";
 
     private static final String HELP_TEXT = "RSPSi [BETA]!"
         + "\n"
@@ -42,6 +48,9 @@ public class EditorMenuBar extends JMenuBar {
         + "\n"
         + "\nThanks for using RSPSi ;)";
 
+    /** The platform's shortcut modifier: Command on macOS, Control elsewhere. */
+    static final int MENU_MASK = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
+
     public final FileActions fileActions;
     public final EditActions editActions;
     public final ViewActions viewActions;
@@ -51,6 +60,9 @@ public class EditorMenuBar extends JMenuBar {
     public final JCheckBoxMenuItem referenceItem = new JCheckBoxMenuItem("Reference");
 
     private final Workspace workspace;
+    private final JMenuItem undoItem = new JMenuItem("Undo");
+    private final JMenuItem redoItem = new JMenuItem("Redo");
+    private final JRadioButtonMenuItem[] zoomItems = new JRadioButtonMenuItem[3];
 
     public EditorMenuBar(Workspace workspace) {
         this.workspace = workspace;
@@ -58,10 +70,6 @@ public class EditorMenuBar extends JMenuBar {
         editActions = new EditActions(workspace);
         viewActions = new ViewActions(workspace);
         interfaceActions = new InterfaceActions(workspace);
-
-        JButton refresh = new JButton(new ImageIcon(REFRESH_ICON));
-        refresh.addActionListener(e -> refresh());
-        add(refresh);
 
         add(fileMenu());
         add(editMenu());
@@ -73,7 +81,18 @@ public class EditorMenuBar extends JMenuBar {
         item(help, "Help", () -> workspace.showMessage(HELP_TEXT));
         add(help);
 
-        setFocusable(true);
+        sync();
+    }
+
+    /** Matches Undo/Redo (and their names) and the zoom to the editor. */
+    public void sync() {
+        String undoName = History.undoName();
+        String redoName = History.redoName();
+        undoItem.setText((undoName == null) ? "Undo" : "Undo " + undoName);
+        redoItem.setText((redoName == null) ? "Redo" : "Redo " + redoName);
+        undoItem.setEnabled(undoName != null);
+        redoItem.setEnabled(redoName != null);
+        zoomItems[workspace.getZoom() - 1].setSelected(true);
     }
 
     private JMenu fileMenu() {
@@ -94,12 +113,26 @@ public class EditorMenuBar extends JMenuBar {
         file.add(save);
 
         file.addSeparator();
+        JMenuItem close = item(file, "Close", () -> {
+            if (Editor.active() != null) {
+                Editor.close(Editor.active());
+            }
+        });
+        close.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_W, MENU_MASK));
         item(file, "Exit", fileActions::exit);
         return file;
     }
 
     private JMenu editMenu() {
         JMenu edit = new JMenu("Edit");
+        undoItem.addActionListener(e -> History.undo());
+        undoItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_Z, MENU_MASK));
+        redoItem.addActionListener(e -> History.redo());
+        redoItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_Z, MENU_MASK | InputEvent.SHIFT_DOWN_MASK));
+        edit.add(undoItem);
+        edit.add(redoItem);
+        edit.addSeparator();
+
         item(edit, "Move", editActions::move);
         item(edit, "Resize", editActions::resize);
         item(edit, "Cache Editor", editActions::openCacheEditor);
@@ -126,11 +159,25 @@ public class EditorMenuBar extends JMenuBar {
         JMenu view = new JMenu("View");
         referenceItem.addActionListener(e -> viewActions.toggleReference(referenceItem.isSelected()));
         view.add(referenceItem);
-        checkBox(view, "Outline", selected -> viewActions.setOutline(selected));
-        checkBox(view, "    - Shaded", selected -> viewActions.setShaded(selected));
+        checkBox(view, "Outline", Editor.outline, viewActions::setOutline);
+        checkBox(view, "    - Shaded", Editor.shaded, viewActions::setShaded);
         view.addSeparator();
         item(view, "Set Reference", viewActions::chooseReference);
         item(view, "Set Region", viewActions::chooseRegion);
+        view.addSeparator();
+
+        JMenu zoom = new JMenu("Zoom");
+        ButtonGroup group = new ButtonGroup();
+        for (int level = 1; level <= zoomItems.length; level++) {
+            int chosen = level;
+            JRadioButtonMenuItem item = new JRadioButtonMenuItem(level + "x");
+            item.addActionListener(e -> workspace.setZoom(chosen));
+            item.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_0 + level, MENU_MASK));
+            group.add(item);
+            zoom.add(item);
+            zoomItems[level - 1] = item;
+        }
+        view.add(zoom);
         return view;
     }
 
@@ -148,60 +195,24 @@ public class EditorMenuBar extends JMenuBar {
 
     private JMenu toolsMenu() {
         JMenu tools = new JMenu("Tools");
-        checkBox(tools, "Magnifier", selected -> {
-            workspace.magnifier.setActive(selected);
-            workspace.getWindow().pack();
-        });
-        checkBox(tools, "Script Editor", selected -> {
-            workspace.scriptEditor.setVisible(selected);
-            workspace.getWindow().pack();
-        });
-        tools.addSeparator();
         item(tools, "Options", () -> new OptionsDialog(workspace));
-        checkBox(tools, "Backup Modifications to RSI File...", selected -> Backups.exportOnChange = selected);
-        checkBox(tools, "Backup Modifications to DAT File...", selected -> Backups.writeAllOnChange = selected);
+        tools.addSeparator();
+        checkBox(tools, "Backup Modifications to RSI File...", false, selected -> Backups.exportOnChange = selected);
+        checkBox(tools, "Backup Modifications to DAT File...", false, selected -> Backups.writeAllOnChange = selected);
         return tools;
     }
 
-    private static void item(JMenu menu, String label, Runnable action) {
+    private static JMenuItem item(JMenu menu, String label, Runnable action) {
         JMenuItem item = new JMenuItem(label);
         item.addActionListener(e -> action.run());
         menu.add(item);
+        return item;
     }
 
-    private static void checkBox(JMenu menu, String label, java.util.function.Consumer<Boolean> action) {
-        JCheckBoxMenuItem item = new JCheckBoxMenuItem(label);
+    private static void checkBox(JMenu menu, String label, boolean selected, Consumer<Boolean> action) {
+        JCheckBoxMenuItem item = new JCheckBoxMenuItem(label, selected);
         item.addActionListener(e -> action.accept(item.isSelected()));
         menu.add(item);
-    }
-
-    /**
-     * The Refresh button: restarts the editor to pick up changes made in other tools (such as the
-     * cache editor), optionally saving backups first. Refuses to restart if the backup fails.
-     */
-    private void refresh() {
-        Object[] options = {"Refresh & Save", "Refresh", "Cancel"};
-        int response = JOptionPane.showOptionDialog(null,
-            "Refresh application to reflect changes made in Scape Editor?", "Confirm Refresh",
-            JOptionPane.YES_NO_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
-
-        if (response == JOptionPane.YES_OPTION) {
-            // Only restart once the work is safely saved (nothing to save if nothing is open).
-            if ((Editor.topParent != null) && !(Backups.exportOpenInterface() && Backups.writeAll())) {
-                workspace.showMessage("Could not save your work to the Saves folder, so RSPSi was not refreshed."
-                    + "\nSee the console for details.");
-                return;
-            }
-            restart();
-        } else if (response == JOptionPane.NO_OPTION) {
-            restart();
-        }
-    }
-
-    private void restart() {
-        if (!Launcher.restart()) {
-            workspace.showMessage("Could not restart RSPSi. See the console for details.");
-        }
     }
 
 }

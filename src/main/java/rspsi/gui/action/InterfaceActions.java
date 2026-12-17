@@ -1,9 +1,13 @@
 package rspsi.gui.action;
 
+import java.util.List;
+
 import javax.swing.JOptionPane;
 
 import client.IfType;
 import rspsi.Editor;
+import rspsi.History;
+import rspsi.IfTypeBean;
 import rspsi.Interfaces;
 import rspsi.Selected;
 import rspsi.gui.Workspace;
@@ -24,11 +28,11 @@ public class InterfaceActions {
      * selected, that container when the user says so. Null if cancelled or impossible.
      */
     private IfType insertTarget() {
-        if (Editor.topParent == null) {
+        if (Editor.topParent() == null) {
             workspace.showMessage("Nothing Loaded.");
             return null;
         }
-        if (Editor.selection.size() > 1) {
+        if (Editor.selection().size() > 1) {
             workspace.showMessage("Cannot insert to multiple containers.");
             return null;
         }
@@ -74,7 +78,7 @@ public class InterfaceActions {
             return;
         }
         Selected selected = Editor.firstSelected();
-        IfType topParent = Editor.topParent;
+        IfType topParent = Editor.topParent();
         if ((id == topParent.id) || (id == selected.parent().id) || (id == topParent.parentID)
             || (id == selected.parent().parentID) || Interfaces.contains(iface, target.id)) {
             workspace.showMessage("Cannot insert self / top parent: a container cannot be inside itself.");
@@ -82,7 +86,7 @@ public class InterfaceActions {
         }
 
         int layer = insertLayer(target);
-        Interfaces.insertChild(target, layer, id, 0, 0);
+        History.record("Insert " + id, List.of(target.id), () -> Interfaces.insertChild(target, layer, id, 0, 0));
         workspace.layerTree.update();
     }
 
@@ -113,7 +117,7 @@ public class InterfaceActions {
             }
 
             IfType existing = Interfaces.get(id);
-            if ((existing == Editor.topParent) || (existing == target)) {
+            if ((existing == Editor.topParent()) || (existing == target)) {
                 workspace.showMessage("Cannot overwrite self / top parent.");
                 return;
             }
@@ -129,9 +133,13 @@ public class InterfaceActions {
             }
         }
 
-        Interfaces.createDefault(id, type);
         int layer = insertLayer(target);
-        Interfaces.insertChild(target, layer, id, 0, 0);
+        int newId = id;
+        int newType = type;
+        History.record("New " + IfTypeBean.typeName(type).toLowerCase() + " " + id, List.of(target.id, id), () -> {
+            Interfaces.createDefault(newId, newType);
+            Interfaces.insertChild(target, layer, newId, 0, 0);
+        });
         workspace.layerTree.update();
     }
 
@@ -158,15 +166,18 @@ public class InterfaceActions {
             return;
         }
 
-        iface.id = id;
-        iface.parentID = id;
-        Editor.open(id);
+        // It may change any interface it reaches (and asks for IDs as it goes), so all are recorded.
+        History.record("Fix IDs", null, () -> {
+            iface.id = id;
+            iface.parentID = id;
+            Editor.open(id);
 
-        if (fixChildren && (iface.childID != null)) {
-            for (int layer = 0; layer < iface.childID.length; layer++) {
-                fixChildIds(layer, iface.childID[layer], id);
+            if (fixChildren && (iface.childID != null)) {
+                for (int layer = 0; layer < iface.childID.length; layer++) {
+                    fixChildIds(layer, iface.childID[layer], id);
+                }
             }
-        }
+        });
     }
 
     /** Fixes one layer's IDs; for a container, asks for its ID and fixes its layers too. */

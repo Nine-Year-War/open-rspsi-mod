@@ -1,7 +1,16 @@
 package rspsi;
 
 import java.awt.Color;
+import java.beans.IntrospectionException;
+import java.beans.Introspector;
+import java.beans.PropertyDescriptor;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+
+import com.l2fprod.common.beans.ExtendedPropertyDescriptor;
 
 import client.IfType;
 import client.Image24;
@@ -42,10 +51,105 @@ public class IfTypeBean {
         Set.of("tooltip"),
     };
 
+    /** The Inspector's sections, in order, and the properties in each, in order. */
+    private static final Map<String, List<String>> SECTIONS = new LinkedHashMap<>();
+
+    static {
+        SECTIONS.put("General", List.of("id", "parentID", "type", "contentType"));
+        SECTIONS.put("Transform", List.of("x", "y", "width", "height", "scrollableHeight"));
+        SECTIONS.put("Appearance", List.of("text", "activeText", "tooltip", "fontID", "center", "shadow",
+            "color", "activeColor", "hoverColor", "activeHoverColor", "fill", "transparency",
+            "imageName", "imageIndex", "activeImageName", "activeImageIndex",
+            "modelType", "modelID", "activeModelType", "activeModelID", "seqID", "activeSeqID",
+            "modelZoom", "modelPitch", "modelYaw",
+            "inventoryMarginX", "inventoryMarginY", "inventorySlotOffsetX", "inventorySlotOffsetY", "inventorySlotImage"));
+        SECTIONS.put("Behaviour", List.of("optionType", "option", "delegateHover", "hide",
+            "inventorySlotObjID", "inventorySlotObjCount", "inventoryInteractable", "inventoryDraggable",
+            "inventoryUsable", "inventoryMoveReplaces", "inventoryOptions", "spellAction", "spellName", "spellFlags"));
+    }
+
     private final IfType iface;
+    /** The container the interface is a child of, and its layer there; null and -1 for none. */
+    private final IfType parent;
+    private final int layer;
 
     public IfTypeBean(IfType iface) {
+        this(iface, null, -1);
+    }
+
+    /** A bean that also edits the interface's position in its parent (the x and y properties). */
+    public IfTypeBean(IfType iface, IfType parent, int layer) {
         this.iface = iface;
+        this.parent = parent;
+        this.layer = layer;
+    }
+
+    /** A bean for a selected object: with its position if it is a layer of a container. */
+    public static IfTypeBean of(Selected selected) {
+        return selected.isWhole() ? new IfTypeBean(selected.component())
+            : new IfTypeBean(selected.component(), selected.parent(), selected.layer());
+    }
+
+    /**
+     * The properties the Inspector shows for an interface of a type, grouped into sections, in
+     * order. The position (x, y) is only shown for a layer of a container.
+     */
+    public static PropertyDescriptor[] descriptors(int type, boolean hasPosition) {
+        Map<String, PropertyDescriptor> all = new LinkedHashMap<>();
+        try {
+            for (PropertyDescriptor descriptor : Introspector.getBeanInfo(IfTypeBean.class).getPropertyDescriptors()) {
+                all.put(descriptor.getName(), descriptor);
+            }
+            List<PropertyDescriptor> shown = new ArrayList<>();
+            for (Map.Entry<String, List<String>> section : SECTIONS.entrySet()) {
+                for (String name : section.getValue()) {
+                    boolean position = name.equals("x") || name.equals("y");
+                    if (position ? !hasPosition : !isEditable(name, type)) {
+                        continue;
+                    }
+                    PropertyDescriptor plain = all.get(name);
+                    ExtendedPropertyDescriptor descriptor = new ExtendedPropertyDescriptor(name,
+                        plain.getReadMethod(), plain.getWriteMethod());
+                    descriptor.setCategory(section.getKey());
+                    shown.add(descriptor);
+                }
+            }
+            return shown.toArray(new PropertyDescriptor[0]);
+        } catch (IntrospectionException e) {
+            throw new IllegalStateException("IfTypeBean is not a valid bean", e);
+        }
+    }
+
+    /** The Inspector's section names, in order. */
+    public static List<String> sections() {
+        return List.copyOf(SECTIONS.keySet());
+    }
+
+    /** The interface's x position in its container (0 if it has none). */
+    public int getX() {
+        return (parent == null) ? 0 : parent.childX[layer];
+    }
+
+    public void setX(int x) {
+        if (parent != null) {
+            parent.childX[layer] = x;
+        }
+    }
+
+    /** The interface's y position in its container (0 if it has none). */
+    public int getY() {
+        return (parent == null) ? 0 : parent.childY[layer];
+    }
+
+    public void setY(int y) {
+        if (parent != null) {
+            parent.childY[layer] = y;
+        }
+    }
+
+    /** The interfaces a change to this bean can affect: the interface, and its container for x/y. */
+    public List<Integer> affectedIds() {
+        return (parent == null) ? List.of(iface.id) : List.of(iface.id, parent.id);
     }
 
     /** Whether the property sheet offers a property for interfaces of a type. */

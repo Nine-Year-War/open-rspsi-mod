@@ -76,24 +76,31 @@ public final class Interfaces {
         return false;
     }
 
+    /** IfType's instance fields, which {@link #copy} and {@link #copyInto} copy. */
+    private static final Field[] FIELDS = java.util.Arrays.stream(IfType.class.getFields())
+        .filter(field -> !Modifier.isStatic(field.getModifiers()))
+        .toArray(Field[]::new);
+
     /**
      * A copy of an interface with a new ID: every field, with arrays copied so that editing one
      * does not change the other. (Its children are the same interfaces as the original's.)
      */
     public static IfType copy(IfType source, int id) {
         IfType copy = new IfType();
+        copyInto(copy, source);
+        copy.id = id;
+        return copy;
+    }
+
+    /** Sets every field of {@code target} to a copy of {@code source}'s (as {@link #copy} does). */
+    public static void copyInto(IfType target, IfType source) {
         try {
-            for (Field field : IfType.class.getFields()) {
-                if (Modifier.isStatic(field.getModifiers())) {
-                    continue;
-                }
-                field.set(copy, copyValue(field.get(source)));
+            for (Field field : FIELDS) {
+                field.set(target, copyValue(field.get(source)));
             }
         } catch (IllegalAccessException e) {
             throw new IllegalStateException("Could not copy interface " + source.id, e);
         }
-        copy.id = id;
-        return copy;
     }
 
     private static Object copyValue(Object value) {
@@ -184,7 +191,7 @@ public final class Interfaces {
     public static IfType create(int id, int type) {
         synchronized (LOCK) {
             IfType iface = IfType.instances[id] = new IfType();
-            IfType topParent = Editor.topParent;
+            IfType topParent = Editor.topParent();
             iface.delegateHover = -1;
             iface.id = id;
             iface.parentID = (topParent == null) ? id : topParent.parentID;

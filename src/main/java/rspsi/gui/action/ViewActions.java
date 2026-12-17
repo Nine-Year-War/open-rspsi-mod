@@ -44,7 +44,7 @@ public class ViewActions {
 
     /** View > Set Region: chooses where on the game screen the interface is shown. */
     public void chooseRegion() {
-        if (Editor.topParent == null) {
+        if (Editor.topParent() == null) {
             workspace.showMessage("Nothing Loaded.");
             return;
         }
@@ -53,6 +53,7 @@ public class ViewActions {
             JOptionPane.QUESTION_MESSAGE, null, labels, labels[0]);
         if (choice != JOptionPane.CLOSED_OPTION) {
             Editor.show(Region.values()[choice]);
+            workspace.documentsChanged();
         }
     }
 

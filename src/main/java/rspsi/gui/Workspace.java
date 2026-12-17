@@ -2,15 +2,26 @@ package rspsi.gui;
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
+import java.awt.GraphicsEnvironment;
+import java.awt.GridBagLayout;
+import java.awt.Rectangle;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.util.Arrays;
 
+import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JSplitPane;
+import javax.swing.JTabbedPane;
+import javax.swing.JViewport;
+import javax.swing.SwingUtilities;
 
 import client.Draw2D;
 import client.Draw3D;
@@ -19,15 +30,22 @@ import client.Game;
 import client.IfType;
 import client.Image24;
 import client.Signlink;
+import rspsi.Document;
 import rspsi.Editor;
+import rspsi.History;
 import rspsi.Interfaces;
 import rspsi.Log;
 import rspsi.Media;
 import rspsi.Selected;
+import rspsi.Settings;
 
 /**
- * The editor window. It is also the game client, running offline from the editor's cache, and its
- * game screen shows the interface being edited.
+ * The editor window, laid out like a game-engine editor: menu bar and toolbar at the top, the
+ * Hierarchy on the left, tabs (one per open interface) over the Scene in the middle, the
+ * Inspector on the right, a dock along the bottom and a status bar.
+ *
+ * <p>It is also the game client, running offline from the editor's cache: the Scene is its game
+ * screen, which shows the active interface.
  */
 public class Workspace extends Game {
 
@@ -40,6 +58,17 @@ public class Workspace extends Game {
     public static final int INTEGER = 0;
     /** {@link #promptForNumbers} kind: whole numbers that may start with + or - (relative changes). */
     public static final int RELATIVE = 1;
+
+    /** The window title. */
+    private static final String TITLE = "RSPSi";
+    /** The panels' first sizes. */
+    private static final int HIERARCHY_WIDTH = 260;
+    private static final int INSPECTOR_WIDTH = 330;
+    /** The Inspector is never squeezed below this to make room for the game screen. */
+    private static final int MIN_INSPECTOR_WIDTH = 250;
+    private static final int DOCK_HEIGHT = 150;
+    /** The dock is never squeezed below this to make room for the game screen. */
+    private static final int MIN_DOCK_HEIGHT = 90;
 
     /** The game image size. */
     private static final int GAME_WIDTH = 765;
@@ -55,15 +84,25 @@ public class Workspace extends Game {
     /** How opaque the reference image is (View > Reference), out of 256. */
     private static final int REFERENCE_ALPHA = 128;
 
+    /** The Scene's zoom: the game screen drawn 1, 2 or 3 times its size. (Before the panels.) */
+    private int zoom = Settings.zoom();
+
     public final EditorMenuBar menuBar = new EditorMenuBar(this);
+    public final EditorToolBar toolBar = new EditorToolBar(this);
+    public final DocumentTabs documentTabs = new DocumentTabs();
     public final LayerTree layerTree = new LayerTree(this);
     public final PropertyPanel propertyPanel = new PropertyPanel(this);
     public final ScriptEditor scriptEditor = new ScriptEditor(this);
-    public final Magnifier magnifier = new Magnifier(this);
+    public final ConsolePanel console = new ConsolePanel();
+    public final StatusBar statusBar = new StatusBar(this);
 
-    /** The panel holding the game screen. */
-    public final JPanel gamePanel = new JPanel(new BorderLayout());
-    private final JFrame window = new JFrame("Main - Jar");
+    /** Holds the game screen, centred, inside the Scene's scroll pane. */
+    public final JPanel gamePanel = new JPanel(new GridBagLayout());
+    private final JScrollPane scene = new JScrollPane(gamePanel);
+    /** The Inspector (Properties, Scripts) and the bottom dock (Console; Library and Project to come). */
+    private final JTabbedPane inspector = new JTabbedPane();
+    private final JTabbedPane dock = new JTabbedPane();
+    private final JFrame window = new JFrame(TITLE);
 
     /**
      * The interface shown over the whole game screen (the Fullscreen region), or -1. The client
@@ -72,6 +111,9 @@ public class Workspace extends Game {
     public volatile int fullscreenInterfaceID = -1;
     private DrawArea areaFullscreen;
     private int[] fullscreenLineOffsets;
+
+    /** Whether the mouse is over the game screen (for the status bar). */
+    public volatile boolean mouseOver;
 
     /** The last frame error reported, so a failure repeating every frame is logged once. */
     private String lastFrameError;
@@ -86,20 +128,11 @@ public class Workspace extends Game {
         Game.setDefaults();
         Signlink.startpriv();
 
-        gamePanel.setPreferredSize(new Dimension(GAME_WIDTH, GAME_HEIGHT));
-        gamePanel.add(this, BorderLayout.CENTER);
-
-        JPanel westPanel = new JPanel(new BorderLayout());
-        westPanel.add(gamePanel, BorderLayout.NORTH);
-        westPanel.add(magnifier, BorderLayout.CENTER);
-        westPanel.add(scriptEditor, BorderLayout.EAST);
-
-        JPanel eastPanel = new JPanel(new BorderLayout());
-        eastPanel.setPreferredSize(new Dimension(265, GAME_HEIGHT));
-        eastPanel.add(menuBar, BorderLayout.NORTH);
-        eastPanel.add(layerTree, BorderLayout.CENTER);
-        eastPanel.add(propertyPanel, BorderLayout.SOUTH);
-
+        window.setJMenuBar(menuBar);
+        window.getContentPane().setLayout(new BorderLayout());
+        window.getContentPane().add(toolBar, BorderLayout.NORTH);
+        window.getContentPane().add(layOutPanels(), BorderLayout.CENTER);
+        window.getContentPane().add(statusBar, BorderLayout.SOUTH);
         window.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         window.addWindowListener(new WindowAdapter() {
             @Override
@@ -108,21 +141,198 @@ public class Workspace extends Game {
             }
         });
         window.setIconImage(new ImageIcon(ICON_FILE).getImage());
-        window.setMinimumSize(new Dimension(800, 380));
-        window.setResizable(true);
-        window.setLayout(new BorderLayout());
-        window.getContentPane().add(westPanel, BorderLayout.LINE_START);
-        window.getContentPane().add(eastPanel, BorderLayout.CENTER);
+        window.setMinimumSize(new Dimension(900, 600));
 
         initEmbedded(GAME_WIDTH, GAME_HEIGHT);
-        window.pack();
+        addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseEntered(java.awt.event.MouseEvent e) {
+                mouseOver = true;
+            }
+
+            @Override
+            public void mouseExited(java.awt.event.MouseEvent e) {
+                mouseOver = false;
+            }
+        });
+        applyZoom();
+        boolean firstLaunch = Settings.windowBounds() == null;
+        sizeWindow();
         window.setVisible(true);
-        window.setLocationRelativeTo(null);
+        if (firstLaunch) {
+            SwingUtilities.invokeLater(this::fitScene);
+        }
+        rememberLayout();
+
+        Shortcuts.install(this);
+        History.addListener(this::historyChanged);
+        documentsChanged();
+    }
+
+    /**
+     * The panels: the Hierarchy on the left, the tabs and Scene in the middle, the Inspector on
+     * the right, and the dock along the bottom, each resizable.
+     */
+    private JSplitPane layOutPanels() {
+        gamePanel.add(this);
+        scene.getViewport().setScrollMode(JViewport.SIMPLE_SCROLL_MODE); // the game screen is not a Swing component
+        scene.setBorder(BorderFactory.createEmptyBorder());
+
+        JPanel center = new JPanel(new BorderLayout());
+        center.add(documentTabs, BorderLayout.NORTH);
+        center.add(scene, BorderLayout.CENTER);
+
+        inspector.addTab("Properties", propertyPanel);
+        inspector.addTab("Scripts", scriptEditor);
+        inspector.setPreferredSize(new Dimension(INSPECTOR_WIDTH, 400));
+        dock.addTab("Console", console);
+        dock.setPreferredSize(new Dimension(400, DOCK_HEIGHT));
+        layerTree.setPreferredSize(new Dimension(HIERARCHY_WIDTH, 400));
+
+        inspectorSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, center, inspector);
+        inspectorSplit.setResizeWeight(1);
+        hierarchySplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, layerTree, inspectorSplit);
+        hierarchySplit.setResizeWeight(0);
+        dockSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, hierarchySplit, dock);
+        dockSplit.setResizeWeight(1);
+        return dockSplit;
+    }
+
+    private JSplitPane hierarchySplit;
+    private JSplitPane inspectorSplit;
+    private JSplitPane dockSplit;
+
+    /**
+     * Sizes the window to fit every panel with the game screen at its zoom, or as it was last
+     * time; never larger than the screen.
+     */
+    private void sizeWindow() {
+        window.pack();
+        Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        Rectangle saved = Settings.windowBounds();
+        if ((saved != null) && screen.intersects(saved)) {
+            window.setBounds(saved.intersection(screen));
+        } else {
+            window.setSize(Math.min(window.getWidth(), screen.width), Math.min(window.getHeight(), screen.height));
+            window.setLocationRelativeTo(null);
+        }
+        window.validate();
+        hierarchySplit.setDividerLocation(Settings.divider("hierarchy", HIERARCHY_WIDTH));
+        inspectorSplit.setDividerLocation(Settings.divider("inspector",
+            inspectorSplit.getWidth() - INSPECTOR_WIDTH - inspectorSplit.getDividerSize()));
+        // The first time, leave the game screen room to show whole if the window allows.
+        int fitScene = documentTabs.getPreferredSize().height + (GAME_HEIGHT * zoom) + 4;
+        int maxDivider = dockSplit.getHeight() - MIN_DOCK_HEIGHT - dockSplit.getDividerSize();
+        int dockDivider = Math.max(dockSplit.getHeight() - DOCK_HEIGHT - dockSplit.getDividerSize(), Math.min(fitScene, maxDivider));
+        dockSplit.setDividerLocation(Settings.divider("dock", dockDivider));
+    }
+
+    /**
+     * Moves the dock and Inspector dividers so the whole game screen shows, by however much it is
+     * short once laid out (the panels' borders make that hard to predict), as far as the window
+     * allows. Used the first time; after that the user's own layout is kept.
+     */
+    private void fitScene() {
+        window.validate();
+        int shortHeight = (getPreferredSize().height + scene.getInsets().top + scene.getInsets().bottom) - scene.getHeight();
+        if (shortHeight > 0) {
+            int maxDivider = dockSplit.getHeight() - MIN_DOCK_HEIGHT - dockSplit.getDividerSize();
+            dockSplit.setDividerLocation(Math.min(dockSplit.getDividerLocation() + shortHeight, maxDivider));
+        }
+        int shortWidth = (getPreferredSize().width + scene.getInsets().left + scene.getInsets().right) - scene.getWidth();
+        if (shortWidth > 0) {
+            int maxDivider = inspectorSplit.getWidth() - MIN_INSPECTOR_WIDTH - inspectorSplit.getDividerSize();
+            inspectorSplit.setDividerLocation(Math.min(inspectorSplit.getDividerLocation() + shortWidth, maxDivider));
+        }
+    }
+
+    /** Saves the window's bounds and the panels' sizes whenever they change. */
+    private void rememberLayout() {
+        window.addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent e) {
+                Settings.setWindowBounds(window.getBounds());
+            }
+
+            @Override
+            public void componentMoved(ComponentEvent e) {
+                Settings.setWindowBounds(window.getBounds());
+            }
+        });
+        hierarchySplit.addPropertyChangeListener(JSplitPane.DIVIDER_LOCATION_PROPERTY,
+            e -> Settings.setDivider("hierarchy", hierarchySplit.getDividerLocation()));
+        inspectorSplit.addPropertyChangeListener(JSplitPane.DIVIDER_LOCATION_PROPERTY,
+            e -> Settings.setDivider("inspector", inspectorSplit.getDividerLocation()));
+        dockSplit.addPropertyChangeListener(JSplitPane.DIVIDER_LOCATION_PROPERTY,
+            e -> Settings.setDivider("dock", dockSplit.getDividerLocation()));
     }
 
     /** The editor window. */
     public JFrame getWindow() {
         return window;
+    }
+
+    /* Keeping the panels in step with the editor */
+
+    /**
+     * After documents are opened, closed or switched between: refreshes the tabs, the Hierarchy,
+     * the Inspector, the toolbar and the window title.
+     */
+    public void documentsChanged() {
+        documentTabs.sync();
+        layerTree.update();
+        selectionChanged();
+        toolBar.sync();
+        updateWindowTitle();
+    }
+
+    /** After the selection changes: refreshes the Inspector and the outlines. */
+    public void selectionChanged() {
+        propertyPanel.update();
+        scriptEditor.update();
+        updateInterfaces();
+    }
+
+    /** After an edit, undo or redo; see {@link History#addListener}. */
+    private void historyChanged(boolean restored) {
+        Editor.resync();
+        if (restored) {
+            // Shows the active interface again and refreshes every panel (see documentsChanged).
+            Editor.activate(Editor.active());
+        } else {
+            documentTabs.sync();
+            updateInterfaces();
+            updateWindowTitle();
+        }
+        toolBar.sync();
+        menuBar.sync();
+    }
+
+    private void updateWindowTitle() {
+        Document active = Editor.active();
+        window.setTitle((active == null) ? TITLE : TITLE + " - " + (active.dirty ? "* " : "") + active.title());
+    }
+
+    /** The Scene's zoom (1, 2 or 3). */
+    public int getZoom() {
+        return zoom;
+    }
+
+    /** Draws the game screen 1, 2 or 3 times its size (pixel for pixel), scrolling if it does not fit. */
+    public void setZoom(int zoom) {
+        this.zoom = Math.clamp(zoom, 1, 3);
+        Settings.setZoom(this.zoom);
+        applyZoom();
+        toolBar.sync();
+        menuBar.sync();
+    }
+
+    private void applyZoom() {
+        Dimension size = new Dimension(GAME_WIDTH * zoom, GAME_HEIGHT * zoom);
+        setPreferredSize(size);
+        setSize(size);
+        gamePanel.revalidate();
+        gamePanel.repaint();
     }
 
     /* The game client */
@@ -229,7 +439,7 @@ public class Workspace extends Game {
     @Override
     protected void drawInterfaceOverlay(IfType parent, int x, int y, int scrollY) {
         Image24 reference = Editor.reference;
-        IfType topParent = Editor.topParent;
+        IfType topParent = Editor.topParent();
         if (Editor.showReference && (reference != null) && (topParent != null) && (parent.id == topParent.id)) {
             reference.draw(x, y, REFERENCE_ALPHA);
         }
@@ -238,7 +448,7 @@ public class Workspace extends Game {
             return;
         }
 
-        for (Selected selected : Editor.selection) {
+        for (Selected selected : Editor.selection()) {
             IfType component = selected.component();
             if ((selected.parent() == null) || (selected.parent().id != parent.id) || (component == null)) {
                 continue;
@@ -257,18 +467,6 @@ public class Workspace extends Game {
                 Draw2D.fillRect(left, top, component.width, component.height, OUTLINE_COLOR, SHADE_ALPHA);
             }
         }
-    }
-
-    /** Chat commands starting with "/" are the editor's and are never sent. */
-    @Override
-    protected boolean handleClientCommand(String command) {
-        if (!command.startsWith("/")) {
-            return false;
-        }
-        if (command.equalsIgnoreCase("/lockmag")) {
-            magnifier.setLocked(true, mouseX, mouseY);
-        }
-        return true;
     }
 
     /** Redraws every interface area. */

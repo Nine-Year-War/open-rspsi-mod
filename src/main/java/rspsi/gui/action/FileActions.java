@@ -15,6 +15,7 @@ import client.FileStore;
 import client.IfType;
 import rspsi.Backups;
 import rspsi.Editor;
+import rspsi.History;
 import rspsi.InterfaceCodec;
 import rspsi.Interfaces;
 import rspsi.Log;
@@ -61,7 +62,8 @@ public class FileActions {
                 }
             }
 
-            Interfaces.container(id, 512, 334);
+            int newId = id;
+            History.record("New interface " + id, List.of(id), () -> Interfaces.container(newId, 512, 334));
             Editor.open(id);
             return;
         }
@@ -97,10 +99,9 @@ public class FileActions {
                 workspace.showMessage("Could not load " + file + ":\n" + e.getMessage());
                 return;
             }
-            Editor.close();
-            workspace.layerTree.reset();
-            workspace.propertyPanel.reset();
-            workspace.clearAllInterfaces();
+            // Every interface was replaced: nothing open or undoable refers to the new ones.
+            History.clear();
+            Editor.closeAll();
             rememberDirectory(file);
         });
     }
@@ -110,13 +111,15 @@ public class FileActions {
         FileChooser.open(workspace.getWindow(), "Import Interface...", Editor.lastDirectory, FileChooser.Kind.EXPORTED_INTERFACE, file -> {
             int id;
             try {
-                id = InterfaceCodec.importFile(Files.readAllBytes(file.toPath()));
+                byte[] data = Files.readAllBytes(file.toPath());
+                int[] opened = new int[1];
+                History.record("Import " + file.getName(), null, () -> opened[0] = InterfaceCodec.importFile(data));
+                id = opened[0];
             } catch (IOException | IllegalArgumentException e) {
                 Log.error("Could not import " + file, e);
                 workspace.showMessage("Could not import " + file + ":\n" + e.getMessage());
                 return;
             }
-            workspace.clearAllInterfaces();
             if (Interfaces.get(id) != null) {
                 Editor.open(id);
             }
@@ -129,7 +132,7 @@ public class FileActions {
      * backing up the interfaces the cache holds now to the Saves folder.
      */
     public void saveToCache() {
-        if (Editor.topParent == null) {
+        if (Editor.topParent() == null) {
             workspace.showMessage("Nothing Loaded.");
             return;
         }
@@ -161,6 +164,7 @@ public class FileActions {
                 && !archives.write(packed, INTERFACE_ARCHIVE, packed.length, false)) {
                 throw new IOException("Could not write the interface archive to the cache");
             }
+            Editor.markAllSaved();
             workspace.showMessage("Saved to the cache. The previous interfaces are in " + backup + ".");
         } catch (IOException | RuntimeException e) {
             Log.error("Could not save to the cache", e);
@@ -170,7 +174,7 @@ public class FileActions {
 
     /** File > Save > To Cache File: writes every interface to an interface data file. */
     public void saveDataFile() {
-        if (Editor.topParent == null) {
+        if (Editor.topParent() == null) {
             workspace.showMessage("Nothing Loaded.");
             return;
         }
@@ -179,6 +183,7 @@ public class FileActions {
             File file = withExtension(chosen, ".dat");
             try {
                 InterfaceCodec.writeAll(file.toPath());
+                Editor.markAllSaved();
                 rememberDirectory(chosen);
             } catch (IOException | RuntimeException e) {
                 Log.error("Could not save " + file, e);
@@ -192,12 +197,12 @@ public class FileActions {
      * objects): writes them to an exported interface file.
      */
     public void export(boolean selectionOnly) {
-        if (Editor.topParent == null) {
+        if (Editor.topParent() == null) {
             workspace.showMessage("Nothing Loaded.");
             return;
         }
 
-        IfType[] roots = selectionOnly ? selectedComponents() : new IfType[]{Editor.topParent};
+        IfType[] roots = selectionOnly ? selectedComponents() : new IfType[]{Editor.topParent()};
         FileChooser.save(workspace.getWindow(), "Export Interface...", Editor.lastDirectory, FileChooser.Kind.EXPORTED_INTERFACE, chosen -> {
             File file = withExtension(chosen, ".rsi");
             try {
@@ -219,7 +224,7 @@ public class FileActions {
     }
 
     private static IfType[] selectedComponents() {
-        List<Selected> selection = Editor.selection;
+        List<Selected> selection = Editor.selection();
         IfType[] components = new IfType[selection.size()];
         for (int i = 0; i < components.length; i++) {
             components[i] = selection.get(i).component();

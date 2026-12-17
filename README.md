@@ -13,26 +13,41 @@ and runs on JDK 27; if it isn't installed, Gradle downloads it automatically.
   offline (`Game.offline`), embedded in its window, reading everything from `.file_store/.cache/`.
   Interfaces are `client.IfType`s, and the editor uses the client's names for their fields.
 * `src/main/java/rspsi/` - the editor:
-  * `Main` starts it; `Editor` holds what is open and selected, where it is shown (`Region`) and
-    the view options.
+  * `Main` starts it; `Editor` holds the open interfaces (`Document`s: what is selected in each,
+    and where it is shown, a `Region`) and the view options; `History` is undo and redo;
+    `Settings` remembers the window layout.
   * `Interfaces` finds, creates and restructures interfaces; `InterfaceCodec` reads and writes the
     interface format (.dat and .rsi files, and the cache's interface archive); `Media` has the
     fonts and images; `Backups` writes to the Saves folder; `Launcher` restarts the editor.
   * `IfTypeBean` is what the property sheet edits.
 * `src/main/java/rspsi/gui/` - the window: `Workspace` (the window, and the game client whose
-  screen shows the interface), `EditorMenuBar`, `LayerTree`, `PropertyPanel`, `ScriptEditor`,
-  `Magnifier`, `OptionsDialog` and `FileChooser`. The menus' actions are in `rspsi.gui.action`.
+  screen shows the interface), `EditorMenuBar`, `EditorToolBar`, `DocumentTabs`, `LayerTree`
+  (the Hierarchy), `PropertyPanel` and `ScriptEditor` (the Inspector), `ConsolePanel`,
+  `StatusBar`, `Shortcuts`, `OptionsDialog` and `FileChooser`. The menus' actions are in
+  `rspsi.gui.action`.
+* `docs/interface-editor-plan.md` - where the editor is heading, and in what order.
+
+# The window
+
+* **Toolbar**: Refresh, Undo/Redo, the active interface's Region, and Zoom (1x-3x).
+* **Hierarchy** (left): every open interface and its layers. Selecting layers selects them for
+  editing; selecting in another interface switches to it.
+* **Scene** (middle): the game screen showing the active interface, with a tab per open
+  interface above it (close with the x or Cmd/Ctrl+W; "*" marks unsaved changes).
+* **Inspector** (right): **Properties**, grouped into General, Transform (including the layer's
+  x/y), Appearance and Behaviour; and **Scripts**, the selected object's client scripts.
+* **Dock** (bottom): the **Console** (everything printed, including errors). The Library and
+  Project come in later phases.
+* **Status bar**: what is selected, the mouse position in the interface, and what Undo would undo.
+
+Every change can be undone (Cmd/Ctrl+Z) and redone (Shift+Cmd/Ctrl+Z or Ctrl+Y). The window's size
+and panel sizes are remembered.
 
 # Features & what they do.
 
-## CHATBOX COMMANDS:
-
-/lockmag - Locks the magnifier at the current x/y of your mouse inside
-the client area
-
 ## MENU ITEMS:
 
-### Refresh Button
+### Refresh Button (toolbar)
 
 Button reloads RSPSi so changes in Scape Editor are reflected on RSPSi. Remember to save your work.
 
@@ -62,6 +77,8 @@ Export - Export an interface to a .rsi file which you can later import
 Exit - \*Duh\* Prompts the editor for exit
 
 ### Edit Menu
+
+Undo / Redo - Undo or redo the last change (Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z); the menu names it
 
 Move - Move an object on an interface
 
@@ -121,11 +138,9 @@ you can later import
 
 ### Tools Menu
 
-\[ \] Magnifier - Whether the magnifier tool is to be shown
-
-\[ \] Script Editor - Whether the script editor is to be shown: it edits the selected
-object's client scripts (`scripts`), and the `scriptComparator`/`scriptOperand` pairs that
-decide its state. (It was called the Values Editor.)
+(The Magnifier is replaced by View > Zoom. The Script Editor, which edits the selected object's
+client scripts (`scripts`) and the `scriptComparator`/`scriptOperand` pairs that decide its
+state, is the Inspector's Scripts tab. It was called the Values Editor.)
 
 Options -\>
 

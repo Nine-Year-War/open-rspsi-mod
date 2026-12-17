@@ -12,6 +12,7 @@ import javax.swing.JOptionPane;
 
 import client.IfType;
 import rspsi.Editor;
+import rspsi.History;
 import rspsi.IfTypeBean;
 import rspsi.Interfaces;
 import rspsi.Launcher;
@@ -56,19 +57,19 @@ public class EditActions {
      * @param action what the action does, for the message ("move", "resize", ...).
      */
     private boolean check(String action, Check check) {
-        if (Editor.topParent == null) {
+        if (Editor.topParent() == null) {
             workspace.showMessage("Nothing Loaded.");
             return false;
         }
-        if (Editor.selection.isEmpty()) {
+        if (Editor.selection().isEmpty()) {
             workspace.showMessage("No layer selected.");
             return false;
         }
-        for (Selected selected : Editor.selection) {
+        for (Selected selected : Editor.selection()) {
             boolean refused = switch (check) {
                 case ANY -> false;
                 case LAYERS -> selected.layer() < 0;
-                case NOT_PARENT -> (selected.component() == selected.parent()) || (selected.component() == Editor.topParent);
+                case NOT_PARENT -> (selected.component() == selected.parent()) || (selected.component() == Editor.topParent());
             };
             if (refused) {
                 workspace.showMessage("Cannot " + action + " Top Parent.");
@@ -76,6 +77,16 @@ public class EditActions {
             }
         }
         return true;
+    }
+
+    /** The IDs of the selected objects' containers (what layer edits change). */
+    private static List<Integer> parentIds() {
+        return Editor.selection().stream().map(selected -> selected.parent().id).distinct().toList();
+    }
+
+    /** The IDs of the selected objects. */
+    private static List<Integer> componentIds() {
+        return Editor.selection().stream().map(selected -> selected.component().id).distinct().toList();
     }
 
     /** Edit > Move: sets or changes (with + or -) the selected layers' positions. */
@@ -89,12 +100,14 @@ public class EditActions {
             return;
         }
 
-        for (Selected selected : Editor.selection) {
-            IfType parent = selected.parent();
-            int layer = selected.layer();
-            parent.childX[layer] = Workspace.applyRelative(parent.childX[layer], position[0]);
-            parent.childY[layer] = Workspace.applyRelative(parent.childY[layer], position[1]);
-        }
+        History.record("Move", parentIds(), () -> {
+            for (Selected selected : Editor.selection()) {
+                IfType parent = selected.parent();
+                int layer = selected.layer();
+                parent.childX[layer] = Workspace.applyRelative(parent.childX[layer], position[0]);
+                parent.childY[layer] = Workspace.applyRelative(parent.childY[layer], position[1]);
+            }
+        });
 
         workspace.propertyPanel.update();
         workspace.layerTree.update();
@@ -111,11 +124,13 @@ public class EditActions {
             return;
         }
 
-        for (Selected selected : Editor.selection) {
-            IfType component = selected.component();
-            component.width = Workspace.applyRelative(component.width, size[0]);
-            component.height = Workspace.applyRelative(component.height, size[1]);
-        }
+        History.record("Resize", componentIds(), () -> {
+            for (Selected selected : Editor.selection()) {
+                IfType component = selected.component();
+                component.width = Workspace.applyRelative(component.width, size[0]);
+                component.height = Workspace.applyRelative(component.height, size[1]);
+            }
+        });
         workspace.propertyPanel.update();
     }
 
@@ -133,11 +148,11 @@ public class EditActions {
         if (!check("set bounds of", Check.ANY)) {
             return;
         }
-        for (Selected selected : Editor.selection) {
-            if (selected.component() != null) {
+        History.record("Fit bounds", componentIds(), () -> {
+            for (Selected selected : Editor.selection()) {
                 Interfaces.fitBounds(selected.component());
             }
-        }
+        });
         workspace.propertyPanel.update();
     }
 
@@ -157,9 +172,11 @@ public class EditActions {
             return;
         }
 
-        for (Selected selected : Editor.selection) {
-            new IfTypeBean(selected.component()).setFontID(fontId);
-        }
+        History.record("Set font", componentIds(), () -> {
+            for (Selected selected : Editor.selection()) {
+                new IfTypeBean(selected.component()).setFontID(fontId);
+            }
+        });
         workspace.propertyPanel.update();
     }
 
@@ -178,17 +195,19 @@ public class EditActions {
             return;
         }
 
-        for (Selected selected : Editor.selection) {
-            IfTypeBean bean = new IfTypeBean(selected.component());
-            switch (which) {
-                case 0 -> bean.setColor(color);
-                case 1 -> bean.setActiveColor(color);
-                case 2 -> bean.setHoverColor(color);
-                case 3 -> bean.setActiveHoverColor(color);
-                default -> {
+        History.record("Set " + COLOR_NAMES[which], componentIds(), () -> {
+            for (Selected selected : Editor.selection()) {
+                IfTypeBean bean = new IfTypeBean(selected.component());
+                switch (which) {
+                    case 0 -> bean.setColor(color);
+                    case 1 -> bean.setActiveColor(color);
+                    case 2 -> bean.setHoverColor(color);
+                    case 3 -> bean.setActiveHoverColor(color);
+                    default -> {
+                    }
                 }
             }
-        }
+        });
         workspace.propertyPanel.update();
     }
 
@@ -199,16 +218,18 @@ public class EditActions {
         if (!check("move", Check.LAYERS)) {
             return;
         }
-        List<Selected> selection = Editor.selection;
-        int stage = 0;
-        for (int i = 0; i < selection.size(); i++) {
-            Selected selected = selection.get(i);
-            if ((i > 0) && (selected.parent() != selection.get(i - 1).parent())) {
-                stage = 0;
+        List<Selected> selection = Editor.selection();
+        History.record("Move to top", parentIds(), () -> {
+            int stage = 0;
+            for (int i = 0; i < selection.size(); i++) {
+                Selected selected = selection.get(i);
+                if ((i > 0) && (selected.parent() != selection.get(i - 1).parent())) {
+                    stage = 0;
+                }
+                Interfaces.moveChild(selected.parent(), selected.layer(), stage);
+                stage++;
             }
-            Interfaces.moveChild(selected.parent(), selected.layer(), stage);
-            stage++;
-        }
+        });
         workspace.layerTree.update();
     }
 
@@ -234,7 +255,7 @@ public class EditActions {
             workspace.showMessage("Destination layer must be greater than -1.");
             return;
         }
-        List<Selected> selection = Editor.selection;
+        List<Selected> selection = Editor.selection();
         for (Selected selected : selection) {
             if (to >= selected.parent().childID.length) {
                 workspace.showMessage("Destination layer must not exceed container size.");
@@ -242,30 +263,32 @@ public class EditActions {
             }
         }
 
-        int stage = 0;
-        int parentStage = 0;
-        for (int i = 0; i < selection.size(); i++) {
-            Selected selected = selection.get(i);
-            IfType parent = selected.parent();
-            int from = selected.layer();
+        History.record("Move to layer " + to, parentIds(), () -> {
+            int stage = 0;
+            int parentStage = 0;
+            for (int i = 0; i < selection.size(); i++) {
+                Selected selected = selection.get(i);
+                IfType parent = selected.parent();
+                int from = selected.layer();
 
-            if ((i > 0) && (parent != selection.get(i - 1).parent())) {
-                stage = 0;
-            }
-            if ((selection.size() > (i + 1)) && (selected.parentLayer() != selection.get(i + 1).parentLayer())) {
-                parentStage++;
-            }
-            if ((to > from) && (selection.size() > 1)) {
-                parentStage--;
-            }
+                if ((i > 0) && (parent != selection.get(i - 1).parent())) {
+                    stage = 0;
+                }
+                if ((selection.size() > (i + 1)) && (selected.parentLayer() != selection.get(i + 1).parentLayer())) {
+                    parentStage++;
+                }
+                if ((to > from) && (selection.size() > 1)) {
+                    parentStage--;
+                }
 
-            if (to < from) {
-                Interfaces.moveChild(parent, from, to + stage);
-            } else {
-                Interfaces.moveChild(parent, from - stage, to - parentStage);
+                if (to < from) {
+                    Interfaces.moveChild(parent, from, to + stage);
+                } else {
+                    Interfaces.moveChild(parent, from - stage, to - parentStage);
+                }
+                stage++;
             }
-            stage++;
-        }
+        });
         workspace.layerTree.update();
     }
 
@@ -278,7 +301,7 @@ public class EditActions {
         if (delta == 0) {
             return;
         }
-        List<Selected> selection = Editor.selection;
+        List<Selected> selection = Editor.selection();
         for (Selected selected : selection) {
             int to = selected.layer() + delta;
             int last = selected.parent().childID.length - 1;
@@ -294,9 +317,11 @@ public class EditActions {
         if (delta > 0) {
             Collections.reverse(order);
         }
-        for (Selected selected : order) {
-            Interfaces.moveChild(selected.parent(), selected.layer(), selected.layer() + delta);
-        }
+        History.record("Move by " + delta, parentIds(), () -> {
+            for (Selected selected : order) {
+                Interfaces.moveChild(selected.parent(), selected.layer(), selected.layer() + delta);
+            }
+        });
         workspace.layerTree.update();
     }
 
@@ -305,17 +330,19 @@ public class EditActions {
         if (!check("move", Check.LAYERS)) {
             return;
         }
-        List<Selected> selection = Editor.selection;
-        int stage = 0;
-        for (int i = 0; i < selection.size(); i++) {
-            Selected selected = selection.get(i);
-            IfType parent = selected.parent();
-            if ((i > 0) && (parent != selection.get(i - 1).parent())) {
-                stage = 0;
+        List<Selected> selection = Editor.selection();
+        History.record("Move to bottom", parentIds(), () -> {
+            int stage = 0;
+            for (int i = 0; i < selection.size(); i++) {
+                Selected selected = selection.get(i);
+                IfType parent = selected.parent();
+                if ((i > 0) && (parent != selection.get(i - 1).parent())) {
+                    stage = 0;
+                }
+                Interfaces.moveChild(parent, selected.layer() - stage, parent.childID.length - 1);
+                stage++;
             }
-            Interfaces.moveChild(parent, selected.layer() - stage, parent.childID.length - 1);
-            stage++;
-        }
+        });
         workspace.layerTree.update();
     }
 
@@ -327,7 +354,7 @@ public class EditActions {
         if (!check("duplicate self /", Check.NOT_PARENT)) {
             return;
         }
-        List<Selected> selection = Editor.selection;
+        List<Selected> selection = Editor.selection();
         for (int i = 0; i < selection.size(); i++) {
             String[] input = workspace.promptForNumbers("Duplicate",
                 new String[]{"New Duplicate ID: (Next free interface: " + Interfaces.nextFreeId() + ")"}, Workspace.RELATIVE);
@@ -348,10 +375,13 @@ public class EditActions {
             Selected selected = selection.get(i);
             IfType parent = selected.parent();
             int layer = selected.layer() + 1;
-            synchronized (Interfaces.LOCK) {
-                IfType.instances[id] = Interfaces.copy(selected.component(), id);
-                Interfaces.insertChild(parent, layer, id, parent.childX[(layer - 1) + i], parent.childY[(layer - 1) + i]);
-            }
+            int offset = i;
+            History.record("Duplicate as " + id, List.of(parent.id, id), () -> {
+                synchronized (Interfaces.LOCK) {
+                    IfType.instances[id] = Interfaces.copy(selected.component(), id);
+                    Interfaces.insertChild(parent, layer, id, parent.childX[(layer - 1) + offset], parent.childY[(layer - 1) + offset]);
+                }
+            });
         }
         workspace.layerTree.update();
     }
@@ -361,23 +391,25 @@ public class EditActions {
         if (!check("remove self /", Check.NOT_PARENT)) {
             return;
         }
-        List<Selected> selection = Editor.selection;
+        List<Selected> selection = Editor.selection();
         for (Selected selected : selection) {
-            if ((selected.component() == selected.parent()) || (selected.component() == Editor.topParent)) {
+            if ((selected.component() == selected.parent()) || (selected.component() == Editor.topParent())) {
                 workspace.showMessage("Cannot remove self / top parent.");
                 return;
             }
         }
 
-        int stage = 0;
-        for (int i = 0; i < selection.size(); i++) {
-            Selected selected = selection.get(i);
-            if ((stage != 0) && (selected.parent() != selection.get(i - 1).parent())) {
-                stage = 0;
+        History.record("Remove", parentIds(), () -> {
+            int stage = 0;
+            for (int i = 0; i < selection.size(); i++) {
+                Selected selected = selection.get(i);
+                if ((stage != 0) && (selected.parent() != selection.get(i - 1).parent())) {
+                    stage = 0;
+                }
+                Interfaces.removeChild(selected.parent(), selected.layer() - stage);
+                stage++;
             }
-            Interfaces.removeChild(selected.parent(), selected.layer() - stage);
-            stage++;
-        }
+        });
         workspace.layerTree.update();
     }
 

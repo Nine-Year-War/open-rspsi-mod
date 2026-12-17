@@ -22,11 +22,12 @@ import javax.swing.tree.TreeSelectionModel;
 
 import client.IfType;
 import rspsi.Editor;
+import rspsi.History;
 import rspsi.Interfaces;
 import rspsi.Selected;
 
 /**
- * Tools > Script Editor: edits the selected object's client scripts, which decide when it is shown
+ * The Inspector's Scripts tab: edits the selected object's client scripts, which decide when it is shown
  * or which state it is in. Each script ({@link IfType#scripts}) is a list of instructions; each
  * comparison pairs a {@link IfType#scriptComparator} with a {@link IfType#scriptOperand}.
  *
@@ -102,7 +103,6 @@ public class ScriptEditor extends JPanel {
         add(title, BorderLayout.NORTH);
         add(lists, BorderLayout.CENTER);
         add(actionsColumn, BorderLayout.EAST);
-        setVisible(false);
     }
 
     private static JButton button(String label, Runnable action) {
@@ -115,6 +115,13 @@ public class ScriptEditor extends JPanel {
     public void update() {
         Selected selected = Editor.firstSelected();
         if ((selected == null) || (selected.component() == null)) {
+            editing = null;
+            idLabel.setText("");
+            scripts = new ArrayList<>();
+            operands = new ArrayList<>();
+            comparators = new ArrayList<>();
+            showValues(null);
+            rebuildTree();
             return;
         }
         editing = selected.component();
@@ -175,11 +182,15 @@ public class ScriptEditor extends JPanel {
             return;
         }
 
-        synchronized (Interfaces.LOCK) {
-            editing.scripts = newScripts;
-            editing.scriptOperand = newOperands;
-            editing.scriptComparator = newComparators;
-        }
+        IfType target = editing;
+        History.record("Edit scripts", List.of(target.id), () -> {
+            synchronized (Interfaces.LOCK) {
+                target.scripts = newScripts;
+                target.scriptOperand = newOperands;
+                target.scriptComparator = newComparators;
+            }
+        });
+        workspace.updateInterfaces();
     }
 
     private static int[] parseAll(List<String> values) {

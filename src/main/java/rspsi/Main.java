@@ -3,6 +3,7 @@ package rspsi;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
+import rspsi.gui.ConsolePanel;
 import rspsi.gui.Workspace;
 
 /**
@@ -16,6 +17,7 @@ public final class Main {
     }
 
     public static void main(String[] args) {
+        ConsolePanel.install(); // before anything logs, so the Console sees everything
         SwingUtilities.invokeLater(() -> {
             try {
                 UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());

@@ -47,7 +47,7 @@ public final class Backups {
      * @return true if it was written; false if nothing is open or the write failed (it is logged).
      */
     public static boolean exportOpenInterface() {
-        IfType topParent = Editor.topParent;
+        IfType topParent = Editor.topParent();
         if (topParent == null) {
             return false;
         }
@@ -69,7 +69,7 @@ public final class Backups {
      * @return true if it was written; false if nothing is open or the write failed (it is logged).
      */
     public static boolean writeAll() {
-        if (Editor.topParent == null) {
+        if (Editor.topParent() == null) {
             return false;
         }
 
