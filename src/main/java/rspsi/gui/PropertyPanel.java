@@ -162,6 +162,14 @@ public class PropertyPanel extends JPanel {
             if (name.equals("modelPitch") || name.equals("modelYaw")) {
                 clamp(property, 0, 2047);
             }
+            // What the interface format can store (see Interfaces.position and size).
+            if (name.equals("x") || name.equals("y")) {
+                clamp(property, Interfaces.MIN_POSITION, Interfaces.MAX_POSITION);
+            }
+            if (name.equals("width") || name.equals("height") || name.equals("scrollableHeight")
+                || name.equals("contentType") || name.equals("modelZoom")) {
+                clamp(property, 0, Interfaces.MAX_SIZE);
+            }
 
             IfTypeBean bean = IfTypeBean.of(target);
             History.record("Set " + name, bean.affectedIds(), () -> {

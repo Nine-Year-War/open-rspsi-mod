@@ -132,7 +132,7 @@ public class IfTypeBean {
 
     public void setX(int x) {
         if (parent != null) {
-            parent.childX[layer] = x;
+            parent.childX[layer] = Interfaces.position(x);
         }
     }
 
@@ -143,7 +143,7 @@ public class IfTypeBean {
 
     public void setY(int y) {
         if (parent != null) {
-            parent.childY[layer] = y;
+            parent.childY[layer] = Interfaces.position(y);
         }
     }
 
@@ -199,7 +199,7 @@ public class IfTypeBean {
     }
 
     public void setContentType(int contentType) {
-        iface.contentType = contentType;
+        iface.contentType = Interfaces.size(contentType);
     }
 
     public int getWidth() {
@@ -207,7 +207,7 @@ public class IfTypeBean {
     }
 
     public void setWidth(int width) {
-        iface.width = width;
+        iface.width = Interfaces.size(width);
     }
 
     public int getHeight() {
@@ -215,7 +215,7 @@ public class IfTypeBean {
     }
 
     public void setHeight(int height) {
-        iface.height = height;
+        iface.height = Interfaces.size(height);
     }
 
     public int getDelegateHover() {
@@ -271,7 +271,7 @@ public class IfTypeBean {
     }
 
     public void setScrollableHeight(int scrollableHeight) {
-        iface.scrollableHeight = scrollableHeight;
+        iface.scrollableHeight = Interfaces.size(scrollableHeight);
     }
 
     public boolean isHide() {
@@ -700,7 +700,7 @@ public class IfTypeBean {
     }
 
     public void setModelZoom(int modelZoom) {
-        iface.modelZoom = modelZoom;
+        iface.modelZoom = Interfaces.size(modelZoom);
     }
 
     /** The model's pitch, 0 to 2047 (larger values are clamped when read). */

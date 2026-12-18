@@ -88,8 +88,8 @@ public final class Layers {
         History.recordMerging("Nudge", parentIds(layers), () -> {
             synchronized (Interfaces.LOCK) {
                 for (Selected selected : layers) {
-                    selected.parent().childX[selected.layer()] += dx;
-                    selected.parent().childY[selected.layer()] += dy;
+                    selected.parent().childX[selected.layer()] = Interfaces.position(selected.parent().childX[selected.layer()] + dx);
+                    selected.parent().childY[selected.layer()] = Interfaces.position(selected.parent().childY[selected.layer()] + dy);
                 }
             }
         });
@@ -370,9 +370,9 @@ public final class Layers {
                     };
                     Selected selected = item.selected();
                     if (align.horizontal()) {
-                        selected.parent().childX[selected.layer()] += delta;
+                        selected.parent().childX[selected.layer()] = Interfaces.position(selected.parent().childX[selected.layer()] + delta);
                     } else {
-                        selected.parent().childY[selected.layer()] += delta;
+                        selected.parent().childY[selected.layer()] = Interfaces.position(selected.parent().childY[selected.layer()] + delta);
                     }
                 }
             }
@@ -411,9 +411,9 @@ public final class Layers {
                         int delta = (int) Math.round(position) - (horizontal ? b.x : b.y);
                         Selected selected = item.selected();
                         if (horizontal) {
-                            selected.parent().childX[selected.layer()] += delta;
+                            selected.parent().childX[selected.layer()] = Interfaces.position(selected.parent().childX[selected.layer()] + delta);
                         } else {
-                            selected.parent().childY[selected.layer()] += delta;
+                            selected.parent().childY[selected.layer()] = Interfaces.position(selected.parent().childY[selected.layer()] + delta);
                         }
                     }
                     position += size + gap;

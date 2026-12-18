@@ -366,8 +366,8 @@ final class SceneMouse extends MouseAdapter {
         int moveY = holdY ? 0 : dy;
         synchronized (Interfaces.LOCK) {
             for (Item item : items) {
-                item.selected().parent().childX[item.selected().layer()] = item.x() + moveX;
-                item.selected().parent().childY[item.selected().layer()] = item.y() + moveY;
+                item.selected().parent().childX[item.selected().layer()] = Interfaces.position(item.x() + moveX);
+                item.selected().parent().childY[item.selected().layer()] = Interfaces.position(item.y() + moveY);
             }
         }
         changed = (moveX != 0) || (moveY != 0);
@@ -447,11 +447,11 @@ final class SceneMouse extends MouseAdapter {
                 int width = (items.size() == 1) ? to.width : Math.max(1, (int) Math.round(b.width * scaleX));
                 int height = (items.size() == 1) ? to.height : Math.max(1, (int) Math.round(b.height * scaleY));
                 IfType component = item.selected().component();
-                component.width = width;
-                component.height = height;
+                component.width = Interfaces.size(width);
+                component.height = Interfaces.size(height);
                 if (!item.selected().isWhole()) {
-                    item.selected().parent().childX[item.selected().layer()] = item.x() + (x - b.x);
-                    item.selected().parent().childY[item.selected().layer()] = item.y() + (y - b.y);
+                    item.selected().parent().childX[item.selected().layer()] = Interfaces.position(item.x() + (x - b.x));
+                    item.selected().parent().childY[item.selected().layer()] = Interfaces.position(item.y() + (y - b.y));
                 }
             }
         }

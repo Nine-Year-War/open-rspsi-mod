@@ -56,6 +56,28 @@ public final class Interfaces {
         return -1;
     }
 
+    /*
+     * The interface format's ranges. A layer's position is stored as a signed 16-bit number, and
+     * sizes (and the content type and model zoom) as unsigned 16-bit ones: anything outside would
+     * be saved wrapped round (an x of 40000 would load as -25536), so edits are kept inside.
+     */
+
+    /** The lowest and highest layer position (x or y) the format can store. */
+    public static final int MIN_POSITION = -32768;
+    public static final int MAX_POSITION = 32767;
+    /** The largest size (width, height, scroll height) the format can store. */
+    public static final int MAX_SIZE = 65535;
+
+    /** A layer position kept within what can be saved. */
+    public static int position(int value) {
+        return Math.clamp(value, MIN_POSITION, MAX_POSITION);
+    }
+
+    /** A size kept within what can be saved. */
+    public static int size(int value) {
+        return Math.clamp(value, 0, MAX_SIZE);
+    }
+
     /** The first {@code count} unused IDs after the cache's own interfaces (fewer if not enough are free). */
     public static List<Integer> freeIds(int count) {
         List<Integer> free = new ArrayList<>();

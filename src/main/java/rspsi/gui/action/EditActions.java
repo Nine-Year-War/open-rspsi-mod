@@ -190,8 +190,8 @@ public class EditActions {
             for (Selected selected : Editor.selection()) {
                 IfType parent = selected.parent();
                 int layer = selected.layer();
-                parent.childX[layer] = Workspace.applyRelative(parent.childX[layer], position[0]);
-                parent.childY[layer] = Workspace.applyRelative(parent.childY[layer], position[1]);
+                parent.childX[layer] = Interfaces.position(Workspace.applyRelative(parent.childX[layer], position[0]));
+                parent.childY[layer] = Interfaces.position(Workspace.applyRelative(parent.childY[layer], position[1]));
             }
         });
 
@@ -213,8 +213,8 @@ public class EditActions {
         History.record("Resize", componentIds(), () -> {
             for (Selected selected : Editor.selection()) {
                 IfType component = selected.component();
-                component.width = Workspace.applyRelative(component.width, size[0]);
-                component.height = Workspace.applyRelative(component.height, size[1]);
+                component.width = Interfaces.size(Workspace.applyRelative(component.width, size[0]));
+                component.height = Interfaces.size(Workspace.applyRelative(component.height, size[1]));
             }
         });
         workspace.propertyPanel.update();
