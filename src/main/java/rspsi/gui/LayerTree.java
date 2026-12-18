@@ -736,8 +736,65 @@ public class LayerTree extends JPanel {
         return true;
     }
 
+    /* Drops from the Library (see LibraryDrag) */
+
+    /**
+     * Where something dragged from the Library would go: into a container (on top), or after a
+     * layer (at its place), with the mark to show it.
+     */
+    record LibraryTarget(Document document, IfType container, int containerLayer, int index, int x, int y,
+                         Rectangle mark, boolean into) {
+    }
+
+    /** The mark for a Library drag over the tree, or null. */
+    private Rectangle libraryMark;
+    private boolean libraryInto;
+
+    /** Where a Library drop at a point in the tree would go, or null. */
+    LibraryTarget libraryTargetAt(Point point) {
+        int row = tree.getClosestRowForLocation(point.x, point.y);
+        if (row < 0) {
+            return null;
+        }
+        Rectangle bounds = tree.getRowBounds(row);
+        if (!(((DefaultMutableTreeNode) tree.getPathForRow(row).getLastPathComponent()).getUserObject() instanceof Node node)) {
+            return null;
+        }
+        IfType component = Interfaces.get(node.id());
+        if (node.isWhole() || ((component != null) && (component.type == IfType.TYPE_PARENT) && (component.childID != null))) {
+            if ((component == null) || (component.childID == null)) {
+                return null;
+            }
+            return new LibraryTarget(node.document(), component, node.isWhole() ? -1 : node.layer(), component.childID.length, 0, 0,
+                new Rectangle(bounds.x, bounds.y, tree.getWidth() - bounds.x - 1, bounds.height - 1), true);
+        }
+        IfType parent = node.parent();
+        return new LibraryTarget(node.document(), parent, node.parentLayer(), node.layer() + 1,
+            parent.childX[node.layer()], parent.childY[node.layer()], line(bounds.x, bounds.y + bounds.height, tree.getWidth()), false);
+    }
+
+    /** Shows (or, with null, hides) where a Library drop would go. */
+    void setDropHint(Rectangle mark, boolean into) {
+        if (!java.util.Objects.equals(mark, libraryMark) || (into != libraryInto)) {
+            libraryMark = mark;
+            libraryInto = into;
+            tree.repaint();
+        }
+    }
+
     /** Draws where a drag would drop. */
     private void paintDrop(Graphics g) {
+        Rectangle library = libraryMark;
+        if (library != null) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setColor(DROP_COLOR);
+            if (libraryInto) {
+                g2.drawRect(library.x, library.y, library.width, library.height);
+            } else {
+                g2.fillRect(library.x, library.y, library.width, library.height);
+            }
+            g2.dispose();
+        }
         Drop shown = drop;
         if ((dragged == null) || (shown == null)) {
             return;

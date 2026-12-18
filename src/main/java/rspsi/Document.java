@@ -67,8 +67,13 @@ public final class Document {
 
     /** The tab title: the ID, and the interface's first text if it has one (usually its title). */
     public String title() {
-        String text = firstText(root, 0);
+        String text = titleOf(root);
         return (text == null) ? Integer.toString(root.id) : root.id + " " + text;
+    }
+
+    /** An interface's first text, which in most is its title, or null if it has none. */
+    public static String titleOf(IfType iface) {
+        return firstText(iface, 0);
     }
 
     /** A shallow search for the first non-empty text, which in most interfaces is the title. */

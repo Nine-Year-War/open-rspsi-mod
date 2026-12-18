@@ -448,4 +448,48 @@ public final class Layers {
         return layout.root().bounds();
     }
 
+    /* Inserting from the Library */
+
+    /**
+     * Inserts a new component, made by {@code setup} from an interface of the given type (with the
+     * editor's defaults), into a container at a layer and position, with a new ID.
+     *
+     * @return where it is, or null if there is no free ID
+     */
+    public static Selected insertNew(Document document, IfType container, int containerLayer, int index, int type,
+                                     int x, int y, String name, java.util.function.Consumer<IfType> setup) {
+        List<Integer> free = Interfaces.freeIds(1);
+        if (free.isEmpty()) {
+            return null;
+        }
+        int id = free.get(0);
+        int at = Math.clamp(index, 0, container.childID.length);
+        History.record(name, List.of(id, container.id), () -> {
+            synchronized (Interfaces.LOCK) {
+                Interfaces.createDefault(id, type);
+                IfType made = IfType.instances[id];
+                made.parentID = document.root.parentID;
+                setup.accept(made);
+                Interfaces.insertChild(container, at, id, Interfaces.position(x), Interfaces.position(y));
+            }
+        });
+        return new Selected(IfType.instances[id], container, at, containerLayer);
+    }
+
+    /**
+     * Adds an interface that exists as a layer of a container (as Insert > Existing Object does).
+     *
+     * @return where it is, or null if it would contain its own container
+     */
+    public static Selected insertExisting(IfType container, int containerLayer, int index, int id, int x, int y) {
+        IfType child = Interfaces.get(id);
+        if ((child == null) || Interfaces.contains(child, container.id)) {
+            return null;
+        }
+        int at = Math.clamp(index, 0, container.childID.length);
+        History.record("Insert interface " + id, List.of(container.id), () ->
+            Interfaces.insertChild(container, at, id, Interfaces.position(x), Interfaces.position(y)));
+        return new Selected(child, container, at, containerLayer);
+    }
+
 }

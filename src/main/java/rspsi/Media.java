@@ -41,6 +41,19 @@ public final class Media {
         Media.cacheArchive = archive;
     }
 
+    /**
+     * After the cache's media archive has been rewritten: draws with the new one (unless a
+     * media.jag chosen in Tools > Options is in use), forgetting images read from the old one.
+     */
+    public static void cacheArchiveChanged(FileArchive changed) {
+        boolean usingCache = archive == cacheArchive;
+        cacheArchive = changed;
+        if (usingCache) {
+            archive = changed;
+        }
+        IfType.imageCache = null;
+    }
+
     /** Uses the cache's media archive again. */
     public static void useCacheArchive() {
         archive = cacheArchive;

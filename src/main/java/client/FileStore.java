@@ -5,7 +5,11 @@ import java.io.RandomAccessFile;
 
 public class FileStore {
 
-    public static final byte[] buf = new byte[520];
+    /**
+     * The sector being read or written. One per store (it was shared by all stores, so a read of
+     * one store on the on-demand thread could corrupt a write to another).
+     */
+    private final byte[] buf = new byte[520];
     public final RandomAccessFile dat;
     public final RandomAccessFile idx;
     public final int store;
@@ -185,6 +189,15 @@ public class FileStore {
         } catch (IOException e) {
             return false;
         }
+    }
+
+    /**
+     * Removes a file: its index entry is cleared, so it reads as missing (its sectors are left,
+     * unused).
+     */
+    public synchronized void remove(int file) throws java.io.IOException {
+        idx.seek(file * 6L);
+        idx.write(new byte[6], 0, 6);
     }
 
 }

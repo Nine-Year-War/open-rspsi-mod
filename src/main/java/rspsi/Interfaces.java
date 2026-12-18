@@ -78,6 +78,47 @@ public final class Interfaces {
         return Math.clamp(value, 0, MAX_SIZE);
     }
 
+    /**
+     * The components a top interface's deletion would remove: it and everything inside it, but
+     * not components other interfaces also use.
+     */
+    public static List<Integer> deletable(int top) {
+        Set<Integer> tree = new java.util.LinkedHashSet<>();
+        collectTree(get(top), tree);
+        List<Integer> ids = new ArrayList<>();
+        for (int id : tree) {
+            boolean usedElsewhere = false;
+            for (IfType other : IfType.instances) {
+                if ((other != null) && !tree.contains(other.id) && (other.type == IfType.TYPE_PARENT) && (other.childID != null)) {
+                    for (int child : other.childID) {
+                        if (child == id) {
+                            usedElsewhere = true;
+                            break;
+                        }
+                    }
+                }
+                if (usedElsewhere) {
+                    break;
+                }
+            }
+            if (!usedElsewhere || (id == top)) {
+                ids.add(id);
+            }
+        }
+        return ids;
+    }
+
+    private static void collectTree(IfType iface, Set<Integer> tree) {
+        if ((iface == null) || !tree.add(iface.id)) {
+            return;
+        }
+        if ((iface.type == IfType.TYPE_PARENT) && (iface.childID != null)) {
+            for (int child : iface.childID) {
+                collectTree(get(child), tree);
+            }
+        }
+    }
+
     /** The first {@code count} unused IDs after the cache's own interfaces (fewer if not enough are free). */
     public static List<Integer> freeIds(int count) {
         List<Integer> free = new ArrayList<>();

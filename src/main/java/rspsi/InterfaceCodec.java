@@ -90,6 +90,80 @@ public final class InterfaceCodec {
         return id;
     }
 
+    /**
+     * Interfaces read from an exported interface file, to be added as new ones (with new IDs after
+     * the cache's own) rather than over those with their IDs: see {@link #readAsNew}.
+     *
+     * @param root the new ID of the file's (first) top interface
+     * @param ids the new IDs, by the IDs in the file
+     */
+    public record NewInterfaces(int root, java.util.Map<Integer, Integer> ids, java.util.Map<Integer, IfType> read) {
+
+        /** Puts them in place, with their new IDs (containers, parents and hover delegates renumbered). */
+        public void place() {
+            synchronized (Interfaces.LOCK) {
+                read.forEach((oldId, iface) -> {
+                    int id = ids.get(oldId);
+                    IfType copy = Interfaces.copy(iface, id);
+                    copy.parentID = ids.getOrDefault(iface.parentID, root);
+                    if ((copy.type == IfType.TYPE_PARENT) && (copy.childID != null)) {
+                        for (int i = 0; i < copy.childID.length; i++) {
+                            copy.childID[i] = ids.getOrDefault(copy.childID[i], copy.childID[i]);
+                        }
+                    }
+                    copy.delegateHover = ids.getOrDefault(copy.delegateHover, copy.delegateHover);
+                    IfType.instances[id] = copy;
+                });
+            }
+        }
+    }
+
+    /**
+     * Reads an exported interface file without changing any interface, and gives everything in
+     * it new IDs (the first free ones after the cache's own).
+     *
+     * @throws IllegalArgumentException if it is not a valid file, or there are not enough free IDs
+     */
+    public static NewInterfaces readAsNew(byte[] data) {
+        java.util.Map<Integer, IfType> read = new java.util.TreeMap<>();
+        int rootId;
+        synchronized (Interfaces.LOCK) {
+            IfType[] previous = IfType.instances;
+            try {
+                Buffer in = new Buffer(data);
+                rootId = in.readU16();
+                IfType.instances = new IfType[previous.length];
+                IfType.decode(in, Media.fonts, Media.archive);
+                for (IfType iface : IfType.instances) {
+                    if (iface != null) {
+                        read.put(iface.id, iface);
+                    }
+                }
+            } catch (RuntimeException e) {
+                throw new IllegalArgumentException("Not a valid interface file", e);
+            } finally {
+                IfType.instances = previous;
+            }
+        }
+        if (read.isEmpty()) {
+            throw new IllegalArgumentException("The file has no interfaces");
+        }
+        java.util.List<Integer> free = Interfaces.freeIds(read.size());
+        if (free.size() < read.size()) {
+            throw new IllegalArgumentException("There are not enough free interface IDs");
+        }
+        java.util.Map<Integer, Integer> ids = new java.util.LinkedHashMap<>();
+        int next = 0;
+        for (int oldId : read.keySet()) {
+            ids.put(oldId, free.get(next++));
+        }
+        // The top interface: the file's, or the first that is its own parent.
+        int top = read.containsKey(rootId) ? rootId
+            : read.values().stream().filter(iface -> iface.parentID == iface.id).map(iface -> iface.id).findFirst()
+                .orElse(read.keySet().iterator().next());
+        return new NewInterfaces(ids.get(top), ids, read);
+    }
+
     /* Writing */
 
     /** Every interface as an interface data file. */

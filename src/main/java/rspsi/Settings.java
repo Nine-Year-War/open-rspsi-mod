@@ -80,4 +80,14 @@ public final class Settings {
         PREFERENCES.putInt("grid", grid);
     }
 
+    /** Sprite group names the editor has learnt (the media archive stores only their hashes). */
+    public static java.util.List<String> spriteNames() {
+        String names = PREFERENCES.get("spriteNames", "");
+        return names.isEmpty() ? java.util.List.of() : java.util.List.of(names.split(","));
+    }
+
+    public static void setSpriteNames(java.util.Collection<String> names) {
+        PREFERENCES.put("spriteNames", String.join(",", names));
+    }
+
 }

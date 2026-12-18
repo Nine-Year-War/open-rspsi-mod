@@ -20,13 +20,19 @@ and runs on JDK 27; if it isn't installed, Gradle downloads it automatically.
     interface format (.dat and .rsi files, and the cache's interface archive); `Media` has the
     fonts and images; `Backups` writes to the Saves folder; `Launcher` restarts the editor.
   * `IfTypeBean` is what the property sheet edits.
+  * `rspsi.library`: the Library's index and search (`Library`, `Category`, `Asset`), what the
+    Inspector shows for things in it (`Definitions`), pictures drawn by the client (`Previews`),
+    and running that work on the game thread (`GameThread`).
+  * `rspsi.cache`: reading and writing .jag archives (`JagArchive`), sprites (`MediaArchive`), and
+    adding and removing sprites and models in the cache (`CacheAssets`).
   * `SceneLayout` works out where everything is drawn (for clicking); `Tool` is the Scene tools;
     `Snap` is snapping; `Layers` is the edits the tools, toolbar and menus share (nudging,
     deleting, the clipboard, aligning and distributing).
 * `src/main/java/rspsi/gui/` - the window: `Workspace` (the window, and the game client whose
   screen shows the interface), `EditorMenuBar`, `EditorToolBar`, `DocumentTabs`, `LayerTree`
   (the Hierarchy), `PropertyPanel` and `ScriptEditor` (the Inspector), `SceneMouse` and `Gizmo`
-  (the Scene's mouse and tool handles), `Icons`, `ConsolePanel`, `StatusBar`, `Shortcuts`,
+  (the Scene's mouse and tool handles), `Icons`, `LibraryPanel`, `LibraryDrag`, `AssetInspector`,
+  `ModelPreview`, `SpritePreviewer`, `CacheActions`, `ConsolePanel`, `StatusBar`, `Shortcuts`,
   `OptionsDialog` and `FileChooser`. The menus' actions are in
   `rspsi.gui.action`.
 * `docs/interface-editor-plan.md` - where the editor is heading, and in what order.
@@ -72,8 +78,29 @@ and runs on JDK 27; if it isn't installed, Gradle downloads it automatically.
     the game does not react to the mouse.
 * **Inspector** (right): **Properties**, grouped into General, Transform (including the layer's
   x/y), Appearance and Behaviour; and **Scripts**, the selected object's client scripts.
-* **Dock** (bottom): the **Console** (everything printed, including errors). The Library and
-  Project come in later phases.
+* **Dock** (bottom): the **Library** and the **Console** (everything printed, including errors).
+  * The **Library** lists everything in the cache by category: interfaces, sprites, fonts, items,
+    NPCs, objects, animations, graphics, models, textures, varps, varbits, floors, identity kits,
+    songs, sound effects and maps. Search by ID ("5292"), range ("5290-5300"), name, or the text
+    inside interfaces; "All categories" searches everything. Items show their icons, and sprites
+    and textures show as pictures.
+  * **Click** something to see it in the Inspector, read-only: a turnable 3D preview for models,
+    items, NPCs, objects, graphics and identity kits (drawn by the game client), its whole
+    definition, and **where it is used** (double-click a use to open that interface with the
+    component selected).
+  * **Double-click** an interface to open it; a sprite to open the **Sprite Previewer** (the
+    group's sprites, zoom 1x-8x on a checkerboard, offsets and full size, Use for Selection,
+    Export PNG, where used).
+  * **Drag** from the Library into the Scene or the Hierarchy to insert it (a sprite becomes an
+    image component, a model or item a model component, an NPC a chat head, an interface a
+    layer), or onto an Inspector field (a sprite onto an image name, a model onto a model ID, a
+    font onto a font ID, an animation onto an animation ID). Each drop is one undo step.
+  * **Right-click** to add to the cache or remove from it: sprites (a PNG as the next sprite of
+    a group, or a new group) and models (a model file, under the next ID) are written to the
+    cache straight away, after a warning that names what uses them; the cache file changed is
+    backed up to Saves first, and this cannot be undone. Interfaces can be added from an .rsi
+    file (under new IDs) or deleted: like any edit, Undo reverses that, and Save > To Cache
+    writes it.
 * **Status bar**: what is selected, the mouse position in the interface and what it is over (or
   what a drag is doing: "Move +4, -2"), and what Undo would undo.
 

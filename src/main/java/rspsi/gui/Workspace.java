@@ -74,7 +74,7 @@ public class Workspace extends Game {
     private static final int INSPECTOR_WIDTH = 330;
     /** The Inspector is never squeezed below this to make room for the game screen. */
     private static final int MIN_INSPECTOR_WIDTH = 250;
-    private static final int DOCK_HEIGHT = 150;
+    private static final int DOCK_HEIGHT = 210;
     /** The dock is never squeezed below this to make room for the game screen. */
     private static final int MIN_DOCK_HEIGHT = 90;
 
@@ -113,6 +113,8 @@ public class Workspace extends Game {
     /** While dragging with snapping on: the container whose grid is drawn, and its spacing. */
     private volatile Rectangle gridArea;
     private volatile int gridStep;
+    /** Where something dragged from the Library would land in the Scene (game coordinates), or null. */
+    private volatile Rectangle dropPreview;
     /** What a drag is doing, for the status bar ("Move +4, -2"), or null. */
     private volatile String dragInfo;
 
@@ -123,6 +125,13 @@ public class Workspace extends Game {
     public final PropertyPanel propertyPanel = new PropertyPanel(this);
     public final ScriptEditor scriptEditor = new ScriptEditor(this);
     public final ConsolePanel console = new ConsolePanel();
+    /** The Library, in the bottom dock. */
+    public final LibraryPanel libraryPanel = new LibraryPanel(this);
+    /** The Inspector's view of something chosen in the Library. */
+    final AssetInspector assetInspector = new AssetInspector();
+    /** The Properties tab: the selection's properties, or a Library asset. */
+    private final java.awt.CardLayout propertiesCards = new java.awt.CardLayout();
+    private final JPanel properties = new JPanel(propertiesCards);
     public final StatusBar statusBar = new StatusBar(this);
 
     /** Holds the game screen, centred, inside the Scene's scroll pane. */
@@ -231,9 +240,12 @@ public class Workspace extends Game {
         center.add(documentTabs, BorderLayout.NORTH);
         center.add(scene, BorderLayout.CENTER);
 
-        inspector.addTab("Properties", propertyPanel);
+        properties.add(propertyPanel, "selection");
+        properties.add(assetInspector, "asset");
+        inspector.addTab("Properties", properties);
         inspector.addTab("Scripts", scriptEditor);
         inspector.setPreferredSize(new Dimension(INSPECTOR_WIDTH, 400));
+        dock.addTab("Library", libraryPanel);
         dock.addTab("Console", console);
         dock.setPreferredSize(new Dimension(400, DOCK_HEIGHT));
         layerTree.setPreferredSize(new Dimension(HIERARCHY_WIDTH, 400));
@@ -337,11 +349,25 @@ public class Workspace extends Game {
 
     /** After the selection changes: refreshes the Inspector, the outlines, and what the toolbar and menus allow. */
     public void selectionChanged() {
+        propertiesCards.show(properties, "selection");
         propertyPanel.update();
         scriptEditor.update();
         updateInterfaces();
         toolBar.sync();
         menuBar.sync();
+    }
+
+    /** Shows something from the Library in the Inspector (read-only). */
+    public void inspectAsset(rspsi.library.Asset asset) {
+        assetInspector.show(asset);
+        propertiesCards.show(properties, "asset");
+        inspector.setSelectedIndex(0);
+    }
+
+    /** Shows the Library, browsing a category (and searching it). */
+    public void showLibrary(rspsi.library.Category category, String query) {
+        dock.setSelectedComponent(libraryPanel);
+        libraryPanel.browse(category, query);
     }
 
     /**
@@ -359,6 +385,7 @@ public class Workspace extends Game {
 
     /** After an edit, undo or redo; see {@link History#addListener}. */
     private void historyChanged(boolean restored) {
+        libraryPanel.interfacesChanged();
         Editor.resync();
         if (restored) {
             // Shows the active interface again and refreshes every panel (see documentsChanged).
@@ -428,6 +455,7 @@ public class Workspace extends Game {
         Media.init(fonts, archiveMedia);
 
         startOffline();
+        SwingUtilities.invokeLater(libraryPanel::start); // the cache is loaded: the Library can read it
         localPlayer.name = "Command";
     }
 
@@ -453,6 +481,7 @@ public class Workspace extends Game {
         synchronized (Interfaces.LOCK) {
             try {
                 drawFrame();
+                rspsi.library.GameThread.runPending(8); // the Library's reading and drawing
             } catch (RuntimeException | StackOverflowError e) {
                 reportFrameError("draw", e);
             }
@@ -586,6 +615,12 @@ public class Workspace extends Game {
             }
         }
 
+        Rectangle drop = dropPreview;
+        if (drop != null) {
+            Draw2D.fillRect(drop.x + dx, drop.y + dy, drop.width, drop.height, HOVER_COLOR, BOX_ALPHA);
+            Draw2D.drawRect(drop.x + dx, drop.y + dy, drop.width, drop.height, 0xffffff);
+        }
+
         Rectangle box = selectionBox;
         if (box != null) {
             Draw2D.fillRect(box.x + dx, box.y + dy, box.width, box.height, HOVER_COLOR, BOX_ALPHA);
@@ -669,6 +704,12 @@ public class Workspace extends Game {
     void setGrid(Rectangle area, int step) {
         gridArea = area;
         gridStep = step;
+        updateInterfaces();
+    }
+
+    /** Shows (or, with null, hides) where something dragged from the Library would land. */
+    void setDropPreview(Rectangle area) {
+        dropPreview = area;
         updateInterfaces();
     }
 
