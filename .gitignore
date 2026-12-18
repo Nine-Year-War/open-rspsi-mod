@@ -18,3 +18,7 @@ out/
 
 # Logs
 *.log
+
+# Editor work: projects (project.json, interfaces.rsi, assets/, history/) and cache backups
+projects/
+Saves/

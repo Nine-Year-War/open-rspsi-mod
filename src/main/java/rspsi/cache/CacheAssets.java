@@ -1,16 +1,12 @@
 package rspsi.cache;
 
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.zip.CRC32;
-import java.util.zip.GZIPOutputStream;
 
-import client.Buffer;
 import client.FileStore;
 import rspsi.Backups;
 
@@ -22,7 +18,8 @@ import rspsi.Backups;
  */
 public final class CacheAssets {
 
-    /** The archives of the first store: media (sprites) and the version list. */
+    /** The archives of the first store: interfaces, media (sprites) and the version list. */
+    public static final int INTERFACE_ARCHIVE = 3;
     public static final int MEDIA_ARCHIVE = 4;
     public static final int VERSIONLIST_ARCHIVE = 5;
     /** The most colours a sprite group can have (its palette size is a byte, and index 0 is transparent). */
@@ -38,20 +35,18 @@ public final class CacheAssets {
     }
 
     /**
-     * Adds a picture to the media archive as the next sprite of a group (made if there is none by
-     * that name), and writes the archive. Transparent edges are trimmed (they become the sprite's
-     * offset). Colours the group's palette has no room for are drawn with the nearest it has.
+     * Adds a picture to a media archive (in memory) as the next sprite of a group, made if there
+     * is none by that name. Transparent edges are trimmed (they become the sprite's offset).
+     * Colours the group's palette has no room for are drawn with the nearest it has.
      */
-    public static AddedSprite addSprite(FileStore archives, String group, BufferedImage picture) throws IOException {
+    public static AddedSprite addSprite(MediaArchive media, JagArchive archive, String group, BufferedImage picture) {
         if (!group.matches("[a-z0-9_]+")) {
             throw new IllegalArgumentException("A sprite group's name is lower-case letters, digits and _ only");
         }
-        JagArchive jag = JagArchive.read(read(archives, MEDIA_ARCHIVE));
-        MediaArchive media = MediaArchive.decode(jag);
         MediaArchive.Group target = media.group(group);
         boolean made = target == null;
         if (made) {
-            if (jag.get(group + ".dat") != null) {
+            if (archive.get(group + ".dat") != null) {
                 throw new IllegalArgumentException("The media archive has an entry called " + group + ".dat that is not a sprite group");
             }
             target = new MediaArchive.Group();
@@ -66,29 +61,60 @@ public final class CacheAssets {
         target.fullWidth = Math.max(target.fullWidth, picture.getWidth());
         target.fullHeight = Math.max(target.fullHeight, picture.getHeight());
         target.sprites.add(sprite);
-        backup("media", jag.write());
-        media.encodeInto(jag);
-        writeArchive(archives, MEDIA_ARCHIVE, jag.write());
         return new AddedSprite(group, target.sprites.size() - 1, approximated[0], made);
     }
 
-    /**
-     * Removes a sprite from its group (the sprites after it move down an index), or the whole
-     * group if it was the last, and writes the archive.
-     */
-    public static void removeSprite(FileStore archives, int groupHash, int index) throws IOException {
-        JagArchive jag = JagArchive.read(read(archives, MEDIA_ARCHIVE));
-        MediaArchive media = MediaArchive.decode(jag);
-        MediaArchive.Group group = media.groups().stream().filter(g -> g.hash == groupHash).findFirst()
-            .orElseThrow(() -> new IllegalArgumentException("No such sprite group"));
+    /** Replaces a sprite of a group (in memory) with a picture; returns how many pixels were approximated. */
+    public static int replaceSprite(MediaArchive media, int groupHash, int index, BufferedImage picture) {
+        MediaArchive.Group group = group(media, groupHash);
         if ((index < 0) || (index >= group.sprites.size())) {
             throw new IllegalArgumentException("No sprite " + index + " in the group");
         }
-        backup("media", jag.write());
+        int[] approximated = new int[1];
+        MediaArchive.Sprite sprite = sprite(picture, group, approximated);
+        group.fullWidth = Math.max(group.fullWidth, picture.getWidth());
+        group.fullHeight = Math.max(group.fullHeight, picture.getHeight());
+        group.sprites.set(index, sprite);
+        return approximated[0];
+    }
+
+    /**
+     * Removes a sprite from its group (in memory; the sprites after it move down an index), or the
+     * whole group if it was the last.
+     */
+    public static void removeSprite(MediaArchive media, int groupHash, int index) {
+        MediaArchive.Group group = group(media, groupHash);
+        if ((index < 0) || (index >= group.sprites.size())) {
+            throw new IllegalArgumentException("No sprite " + index + " in the group");
+        }
         group.sprites.remove(index);
         if (group.sprites.isEmpty()) {
             media.groups().remove(group);
         }
+    }
+
+    private static MediaArchive.Group group(MediaArchive media, int hash) {
+        return media.groups().stream().filter(g -> g.hash == hash).findFirst()
+            .orElseThrow(() -> new IllegalArgumentException("No such sprite group"));
+    }
+
+    /** Adds a picture as a sprite and writes the cache's media archive (backed up first). */
+    public static AddedSprite addSprite(FileStore archives, String group, BufferedImage picture) throws IOException {
+        JagArchive jag = JagArchive.read(read(archives, MEDIA_ARCHIVE));
+        MediaArchive media = MediaArchive.decode(jag);
+        AddedSprite added = addSprite(media, jag, group, picture);
+        backup("media", jag.write());
+        media.encodeInto(jag);
+        writeArchive(archives, MEDIA_ARCHIVE, jag.write());
+        return added;
+    }
+
+    /** Removes a sprite and writes the cache's media archive (backed up first). */
+    public static void removeSprite(FileStore archives, int groupHash, int index) throws IOException {
+        JagArchive jag = JagArchive.read(read(archives, MEDIA_ARCHIVE));
+        MediaArchive media = MediaArchive.decode(jag);
+        removeSprite(media, groupHash, index);
+        backup("media", jag.write());
         media.encodeInto(jag);
         writeArchive(archives, MEDIA_ARCHIVE, jag.write());
     }
@@ -181,89 +207,32 @@ public final class CacheAssets {
     /* Models */
 
     /**
-     * Adds a model file (as exported from a cache, gzipped or not) to the model store under the
-     * next ID, with its version and checksum in the version list. Returns the ID. The running
-     * client learns of it when it starts again (Refresh).
+     * Adds a model file under the next ID and writes the version list (backed up first). Returns
+     * the ID. The running client learns of it when it starts again (Refresh).
      */
     public static int addModel(FileStore archives, FileStore models, byte[] file) throws IOException {
         if (file.length < 18) {
             throw new IllegalArgumentException("That is too short to be a model");
         }
-        byte[] gzipped = isGzip(file) ? file : gzip(file);
         JagArchive versionlist = JagArchive.read(read(archives, VERSIONLIST_ARCHIVE));
-        byte[] versions = versionlist.get("model_version");
-        int id = versions.length / 2;
-        int version = 1;
-        // Stored as the client expects: the data, then its version.
-        byte[] stored = java.util.Arrays.copyOf(gzipped, gzipped.length + 2);
-        stored[gzipped.length] = (byte) (version >> 8);
-        stored[gzipped.length + 1] = (byte) version;
-        CRC32 crc = new CRC32();
-        crc.update(gzipped);
-
         backup("versionlist", versionlist.write());
-        if (!models.write(stored, id, stored.length, false)) {
-            throw new IOException("Could not write model " + id + " to the model store");
-        }
-        versionlist.put("model_version", append(versions, 2, version));
-        versionlist.put("model_crc", append(versionlist.get("model_crc"), 4, (int) crc.getValue()));
-        byte[] index = versionlist.get("model_index");
-        if (index != null) {
-            versionlist.put("model_index", java.util.Arrays.copyOf(index, Math.max(index.length, id + 1)));
-        }
+        int id = StoreFiles.add(models, versionlist, StoreFiles.Store.MODELS, file);
         writeArchive(archives, VERSIONLIST_ARCHIVE, versionlist.write());
         return id;
     }
 
-    /**
-     * Removes a model: its file reads as missing, and its version is 0 (which the client takes as
-     * "no such file"). Its ID stays taken, so other models keep theirs.
-     */
+    /** Removes a model (its ID stays taken) and writes the version list (both backed up first). */
     public static void removeModel(FileStore archives, FileStore models, int id) throws IOException {
         JagArchive versionlist = JagArchive.read(read(archives, VERSIONLIST_ARCHIVE));
-        byte[] versions = versionlist.get("model_version").clone();
-        if ((id < 0) || ((id * 2) >= versions.length)) {
-            throw new IllegalArgumentException("No model " + id);
-        }
         byte[] data = models.read(id);
         if (data != null) {
             backup("model_" + id, data);
         }
         backup("versionlist", versionlist.write());
-        versions[id * 2] = 0;
-        versions[(id * 2) + 1] = 0;
-        byte[] crcs = versionlist.get("model_crc").clone();
-        java.util.Arrays.fill(crcs, id * 4, (id * 4) + 4, (byte) 0);
-        versionlist.put("model_version", versions);
-        versionlist.put("model_crc", crcs);
-        models.remove(id);
+        StoreFiles.remove(models, versionlist, StoreFiles.Store.MODELS, id);
         writeArchive(archives, VERSIONLIST_ARCHIVE, versionlist.write());
     }
 
-    private static boolean isGzip(byte[] data) {
-        return (data.length > 2) && ((data[0] & 0xff) == 0x1f) && ((data[1] & 0xff) == 0x8b);
-    }
-
-    private static byte[] gzip(byte[] data) throws IOException {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (GZIPOutputStream out = new GZIPOutputStream(bytes)) {
-            out.write(data);
-        }
-        return bytes.toByteArray();
-    }
-
-    /** A table of big-endian numbers ({@code width} bytes each) with one more on the end. */
-    private static byte[] append(byte[] table, int width, int value) {
-        byte[] longer = java.util.Arrays.copyOf(table, table.length + width);
-        Buffer out = new Buffer(longer);
-        out.position = table.length;
-        if (width == 2) {
-            out.write16(value);
-        } else {
-            out.write32(value);
-        }
-        return longer;
-    }
 
     /* Archives */
 

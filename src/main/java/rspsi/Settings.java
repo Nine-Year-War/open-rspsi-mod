@@ -90,4 +90,28 @@ public final class Settings {
         PREFERENCES.put("spriteNames", String.join(",", names));
     }
 
+    /** Projects opened or saved lately, most recent first. */
+    public static java.util.List<java.nio.file.Path> recentProjects() {
+        String paths = PREFERENCES.get("recentProjects", "");
+        java.util.List<java.nio.file.Path> recent = new java.util.ArrayList<>();
+        for (String path : paths.split("\n")) {
+            if (!path.isBlank()) {
+                recent.add(java.nio.file.Path.of(path));
+            }
+        }
+        return recent;
+    }
+
+    /** Puts a project first among the recent ones (keeping eight). */
+    public static void addRecentProject(java.nio.file.Path folder) {
+        java.util.List<java.nio.file.Path> recent = new java.util.ArrayList<>(recentProjects());
+        java.nio.file.Path absolute = folder.toAbsolutePath().normalize();
+        recent.remove(absolute);
+        recent.add(0, absolute);
+        while (recent.size() > 8) {
+            recent.remove(recent.size() - 1);
+        }
+        PREFERENCES.put("recentProjects", String.join("\n", recent.stream().map(java.nio.file.Path::toString).toList()));
+    }
+
 }

@@ -127,6 +127,9 @@ public class Workspace extends Game {
     public final ConsolePanel console = new ConsolePanel();
     /** The Library, in the bottom dock. */
     public final LibraryPanel libraryPanel = new LibraryPanel(this);
+    /** Projects: the File menu's actions, and the Project tab in the bottom dock. */
+    final ProjectActions projectActions = new ProjectActions(this);
+    public final ProjectPanel projectPanel = new ProjectPanel(this);
     /** The Inspector's view of something chosen in the Library. */
     final AssetInspector assetInspector = new AssetInspector();
     /** The Properties tab: the selection's properties, or a Library asset. */
@@ -246,6 +249,7 @@ public class Workspace extends Game {
         inspector.addTab("Scripts", scriptEditor);
         inspector.setPreferredSize(new Dimension(INSPECTOR_WIDTH, 400));
         dock.addTab("Library", libraryPanel);
+        dock.addTab("Project", projectPanel);
         dock.addTab("Console", console);
         dock.setPreferredSize(new Dimension(400, DOCK_HEIGHT));
         layerTree.setPreferredSize(new Dimension(HIERARCHY_WIDTH, 400));
@@ -364,6 +368,27 @@ public class Workspace extends Game {
         inspector.setSelectedIndex(0);
     }
 
+    /**
+     * Before the open project is closed (exiting, say): offers to save its unsaved changes.
+     * Returns false if the user cancels.
+     */
+    public boolean confirmCloseProject(String doing) {
+        return projectActions.confirmClose(doing);
+    }
+
+    /** Adds something from the Library to the open project: an interface to work on, anything else as a reference. */
+    public void addToProject(rspsi.library.Asset asset) {
+        rspsi.project.Project project = rspsi.project.Project.current();
+        if (asset.category() == rspsi.library.Category.INTERFACES) {
+            if (Interfaces.get(asset.id()) != null) {
+                project.addInterface(asset.id());
+            }
+        } else {
+            project.addReference(new rspsi.project.Project.Reference(asset.category(), asset.id(), asset.group()));
+        }
+        dock.setSelectedComponent(projectPanel);
+    }
+
     /** Shows the Library, browsing a category (and searching it). */
     public void showLibrary(rspsi.library.Category category, String query) {
         dock.setSelectedComponent(libraryPanel);
@@ -386,6 +411,10 @@ public class Workspace extends Game {
     /** After an edit, undo or redo; see {@link History#addListener}. */
     private void historyChanged(boolean restored) {
         libraryPanel.interfacesChanged();
+        if (History.undoName() != null || restored) {
+            rspsi.project.Project.current().touch(); // its interfaces changed
+        }
+        projectPanel.interfacesChanged();
         Editor.resync();
         if (restored) {
             // Shows the active interface again and refreshes every panel (see documentsChanged).
@@ -403,9 +432,15 @@ public class Workspace extends Game {
         }
     }
 
-    private void updateWindowTitle() {
+    /** The window's title: the project, and the interface being edited. */
+    void updateWindowTitle() {
+        if (window == null) {
+            return; // still being built
+        }
         Document active = Editor.active();
-        window.setTitle((active == null) ? TITLE : TITLE + " - " + (active.dirty ? "* " : "") + active.title());
+        rspsi.project.Project project = rspsi.project.Project.current();
+        String projectName = project.name() + (project.isDirty() ? "*" : "");
+        window.setTitle(TITLE + " - " + projectName + ((active == null) ? "" : " - " + (active.dirty ? "* " : "") + active.title()));
     }
 
     /** Notes where the Scene is scrolled to, for when the document's tab is chosen again. */
@@ -455,6 +490,7 @@ public class Workspace extends Game {
         Media.init(fonts, archiveMedia);
 
         startOffline();
+        rspsi.project.Baseline.capture(); // the interfaces as the cache has them, for the Project to compare with
         SwingUtilities.invokeLater(libraryPanel::start); // the cache is loaded: the Library can read it
         localPlayer.name = "Command";
     }

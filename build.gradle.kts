@@ -28,12 +28,6 @@ repositories {
         }
         filter { includeGroup("com.l2fprod") }
     }
-    exclusiveContent {
-        forRepository {
-            maven(url = "https://raw.githubusercontent.com/MatthewBishop/hosting/master")
-        }
-        filter { includeGroup("dev.advo") }
-    }
 }
 
 dependencies {
@@ -43,8 +37,8 @@ dependencies {
     // https://mvnrepository.com/artifact/com.l2fprod/l2fprod-common-all
     implementation("com.l2fprod:l2fprod-common-all:7.3")
 
-    // https://raw.githubusercontent.com/MatthewBishop/hosting/main/dev/advo/cachetool
-    implementation("dev.advo:cachetool:1.0.0")
+    // Project files (project.json).
+    implementation("com.google.code.gson:gson:2.13.1")
 }
 
 tasks.withType<JavaCompile>().configureEach {

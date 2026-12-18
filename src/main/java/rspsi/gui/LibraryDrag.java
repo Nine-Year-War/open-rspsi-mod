@@ -41,6 +41,7 @@ import rspsi.library.Library;
  * image component, a model, item or NPC a model component (NPCs as chat heads), and an
  * interface becomes a layer as it is (as Interface > Insert > Existing Object does);</li>
  * <li>the Hierarchy: the same, into the container row under the mouse, or after the layer;</li>
+ * <li>the Project tab: into the project (an interface to work on, anything else as a reference);</li>
  * <li>a field in the Inspector: a sprite onto an image name, a model, item or NPC onto a model
  * ID, a font onto a font ID, an animation onto an animation ID, for the selected component.</li>
  * </ul>
@@ -150,9 +151,15 @@ final class LibraryDrag extends MouseAdapter {
         pressed = null;
     }
 
+    /** Whether anything can be dropped (everything can go into the project, at least). */
     private static boolean droppable(Asset asset) {
+        return true;
+    }
+
+    /** Whether an asset can become a component (in the Scene or the Hierarchy). */
+    private static boolean insertable(Asset asset) {
         return switch (asset.category()) {
-            case SPRITES, MODELS, ITEMS, NPCS, INTERFACES, FONTS, ANIMATIONS -> true;
+            case SPRITES, MODELS, ITEMS, NPCS, INTERFACES -> true;
             default -> false;
         };
     }
@@ -180,6 +187,9 @@ final class LibraryDrag extends MouseAdapter {
         if (under == workspace.layerTree.getTree()) {
             return treeDrop(local);
         }
+        if (SwingUtilities.isDescendingFrom(under, workspace.projectPanel)) {
+            return projectDrop();
+        }
         PropertySheetTable sheet = workspace.propertyPanel.getSheet().getTable();
         if ((under == sheet) || SwingUtilities.isDescendingFrom(under, sheet)) {
             return fieldDrop(sheet, SwingUtilities.convertPoint(under, local, sheet));
@@ -190,8 +200,7 @@ final class LibraryDrag extends MouseAdapter {
     /** Into the Scene: in the innermost container under the point, centred on it. */
     private Drop sceneDrop(Point point) {
         Document document = Editor.active();
-        if ((point == null) || (document == null) || workspace.isPreview() || (dragging.category() == Category.FONTS)
-            || (dragging.category() == Category.ANIMATIONS)) {
+        if ((point == null) || (document == null) || workspace.isPreview() || !insertable(dragging)) {
             return null;
         }
         SceneLayout layout = workspace.sceneLayout();
@@ -228,7 +237,7 @@ final class LibraryDrag extends MouseAdapter {
 
     /** Into the Hierarchy: into a container's row (on top, centred), or after a layer (at its place). */
     private Drop treeDrop(Point point) {
-        if ((dragging.category() == Category.FONTS) || (dragging.category() == Category.ANIMATIONS)) {
+        if (!insertable(dragging)) {
             return null;
         }
         LayerTree.LibraryTarget target = workspace.layerTree.libraryTargetAt(point);
@@ -249,6 +258,22 @@ final class LibraryDrag extends MouseAdapter {
                 int x = target.into() ? (container.width - size.width) / 2 : target.x();
                 int y = target.into() ? (container.height - size.height) / 2 : target.y();
                 insert(asset, target.document(), container, target.containerLayer(), target.index(), x, y);
+            }
+        };
+    }
+
+    /** Onto the Project tab: into the project (an interface to work on, anything else as a reference). */
+    private Drop projectDrop() {
+        return new Drop() {
+            @Override
+            public void hint() {
+                workspace.setDropPreview(null);
+                workspace.layerTree.setDropHint(null, false);
+            }
+
+            @Override
+            public void apply(Asset asset) {
+                workspace.addToProject(asset);
             }
         };
     }

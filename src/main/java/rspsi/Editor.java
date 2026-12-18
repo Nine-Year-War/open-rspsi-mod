@@ -104,6 +104,8 @@ public final class Editor {
             document = new Document(iface, defaultRegion);
             documents.add(document);
         }
+        // What is opened is worked on in the project (its top interface).
+        rspsi.project.Project.current().addInterface((Interfaces.get(iface.parentID) != null) ? iface.parentID : iface.id);
         activate(document);
     }
 

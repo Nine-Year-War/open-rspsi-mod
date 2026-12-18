@@ -8,7 +8,6 @@ import java.util.List;
 
 import javax.swing.JOptionPane;
 
-import com.jagex.cache.Archive;
 
 import client.FileArchive;
 import client.FileStore;
@@ -127,51 +126,6 @@ public class FileActions {
         });
     }
 
-    /**
-     * File > Save > To Cache: writes every interface into the cache's interface archive, after
-     * backing up the interfaces the cache holds now to the Saves folder.
-     */
-    public void saveToCache() {
-        if (Editor.topParent() == null) {
-            workspace.showMessage("Nothing Loaded.");
-            return;
-        }
-        int option = workspace.confirm("Write every interface into the cache?\n"
-            + "The cache's current interfaces are backed up to the Saves folder first.", JOptionPane.YES_NO_OPTION);
-        if (option != JOptionPane.YES_OPTION) {
-            return;
-        }
-
-        try {
-            FileStore archives = workspace.filestores[0];
-            if (archives == null) {
-                throw new IOException("The cache is not open");
-            }
-            byte[] current = archives.read(INTERFACE_ARCHIVE);
-            if (current == null) {
-                throw new IOException("The cache has no interface archive");
-            }
-
-            Path backup = Backups.timestamped("_cache_interfaces_backup.dat");
-            Files.createDirectories(backup.getParent());
-            Files.write(backup, new FileArchive(current).read("data"));
-
-            Archive archive = new Archive(current);
-            archive.updateEntry("data", InterfaceCodec.encodeAll());
-            byte[] packed = archive.recompile();
-            // As FileStore.write does: overwrite in place, or else append it as a new chain.
-            if (!archives.write(packed, INTERFACE_ARCHIVE, packed.length, true)
-                && !archives.write(packed, INTERFACE_ARCHIVE, packed.length, false)) {
-                throw new IOException("Could not write the interface archive to the cache");
-            }
-            Editor.markAllSaved();
-            workspace.showMessage("Saved to the cache. The previous interfaces are in " + backup + ".");
-        } catch (IOException | RuntimeException e) {
-            Log.error("Could not save to the cache", e);
-            workspace.showMessage("Could not save to the cache:\n" + e.getMessage());
-        }
-    }
-
     /** File > Save > To Cache File: writes every interface to an interface data file. */
     public void saveDataFile() {
         if (Editor.topParent() == null) {
@@ -216,9 +170,9 @@ public class FileActions {
     }
 
     /** File > Exit. */
+    /** File > Exit: offers to save the project first, if it has unsaved changes. */
     public void exit() {
-        int option = workspace.confirm("Are you sure you want to exit?\nAll unsaved editing will be lost.", JOptionPane.YES_NO_CANCEL_OPTION);
-        if (option == JOptionPane.YES_OPTION) {
+        if (workspace.confirmCloseProject("exiting")) {
             System.exit(0);
         }
     }

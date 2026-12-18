@@ -142,7 +142,7 @@ public class LibraryPanel extends JPanel {
                 JPopupMenu menu = new JPopupMenu();
                 JMenuItem add = new JMenuItem("Add to " + category.label + "...");
                 add.setEnabled(CacheActions.canAdd(category));
-                add.setToolTipText(CacheActions.canAdd(category) ? null : "Only sprites, models and interfaces can be added");
+                add.setToolTipText(CacheActions.canAdd(category) ? null : CacheActions.whyNot(category));
                 add.addActionListener(event -> cacheActions.add(category, null));
                 menu.add(add);
                 menu.show(categories, e.getX(), e.getY());
@@ -529,36 +529,64 @@ public class LibraryPanel extends JPanel {
         }
     }
 
+    /** The right-click menu for something in the Library. */
     private JPopupMenu menu(Asset asset) {
         JPopupMenu menu = new JPopupMenu();
-        JMenuItem open = new JMenuItem(switch (asset.category()) {
+        Category category = asset.category();
+        JMenuItem open = new JMenuItem(switch (category) {
             case INTERFACES -> "Open";
             case SPRITES -> "Open in Sprite Previewer";
             default -> "Show in Inspector";
         });
         open.addActionListener(e -> open(asset));
         menu.add(open);
-        if (asset.category() == Category.SPRITES) {
-            JMenuItem addHere = new JMenuItem("Add a Sprite to This Group...");
-            addHere.addActionListener(e -> cacheActions.add(Category.SPRITES, asset));
-            menu.add(addHere);
-        }
         JMenuItem copy = new JMenuItem("Copy ID");
         copy.addActionListener(e -> Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(
-            (asset.category() == Category.SPRITES) ? asset.group() + "," + asset.id() : Integer.toString(asset.id())), null));
+            (category == Category.SPRITES) ? asset.group() + "," + asset.id() : Integer.toString(asset.id())), null));
         menu.add(copy);
         menu.addSeparator();
-        if (CacheActions.canAdd(asset.category())) {
-            JMenuItem add = new JMenuItem("Add to Cache...");
-            add.addActionListener(e -> cacheActions.add(asset.category(), asset));
-            menu.add(add);
+
+        // The project: interfaces are worked on in it; anything else can be kept in it, to hand.
+        JMenuItem toProject = new JMenuItem("Add to Project");
+        toProject.addActionListener(e -> workspace.addToProject(asset));
+        menu.add(toProject);
+        if (category == Category.INTERFACES) {
+            JMenuItem asCopy = new JMenuItem("Add to Project as a Copy with New IDs");
+            asCopy.addActionListener(e -> workspace.projectActions.addCopy(asset.id()));
+            menu.add(asCopy);
+            menu.addSeparator();
+            JMenuItem delete = new JMenuItem("Delete Interface...");
+            delete.addActionListener(e -> cacheActions.remove(asset));
+            menu.add(delete);
+            return menu;
         }
-        JMenuItem remove = new JMenuItem((asset.category() == Category.INTERFACES) ? "Delete Interface..." : "Remove from Cache...");
-        remove.setEnabled(CacheActions.canRemove(asset));
-        remove.setToolTipText(CacheActions.canRemove(asset) ? null : CacheActions.whyNot(asset.category()));
-        remove.addActionListener(e -> cacheActions.remove(asset));
-        menu.add(remove);
+        menu.addSeparator();
+
+        // Changes to the cache (into the project, until it is applied).
+        boolean changeable = CacheActions.canChange(category);
+        String why = changeable ? null : CacheActions.whyNot(category);
+        if (category == Category.MAPS) {
+            menu.add(item("Replace Terrain File...", changeable, why, () -> cacheActions.replace(asset, 0)));
+            menu.add(item("Replace Objects File...", changeable, why, () -> cacheActions.replace(asset, 1)));
+        } else {
+            menu.add(item((category == Category.SPRITES) ? "Replace with a Picture..." : "Replace with a File...", changeable, why,
+                () -> cacheActions.replace(asset, 0)));
+        }
+        if (category == Category.SPRITES) {
+            menu.add(item("Add a Sprite to This Group...", true, null, () -> cacheActions.add(Category.SPRITES, asset)));
+        } else if (CacheActions.canAdd(category)) {
+            menu.add(item("Add a New " + category.singular() + "...", true, null, () -> cacheActions.add(category, asset)));
+        }
+        menu.add(item("Remove...", changeable, why, () -> cacheActions.remove(asset)));
         return menu;
+    }
+
+    private static JMenuItem item(String label, boolean enabled, String tooltip, Runnable action) {
+        JMenuItem item = new JMenuItem(label);
+        item.setEnabled(enabled);
+        item.setToolTipText(tooltip);
+        item.addActionListener(e -> action.run());
+        return item;
     }
 
     /** The assets shown now (for tests). */

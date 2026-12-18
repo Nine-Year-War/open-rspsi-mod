@@ -111,20 +111,49 @@ public class EditorMenuBar extends JMenuBar {
 
     private JMenu fileMenu() {
         JMenu file = new JMenu("File");
-        item(file, "New", fileActions::newInterface);
+        // Projects: the work in progress, kept apart from the cache until it is applied.
+        item(file, "New Project", () -> workspace.projectActions.newProject());
+        item(file, "Open Project...", () -> workspace.projectActions.openProject());
+        JMenu recent = new JMenu("Open Recent Project");
+        recent.addMenuListener(new javax.swing.event.MenuListener() {
+            @Override
+            public void menuSelected(javax.swing.event.MenuEvent e) {
+                recent.removeAll();
+                for (java.nio.file.Path folder : rspsi.Settings.recentProjects()) {
+                    item(recent, folder.getFileName() + "  (" + folder.getParent() + ")", () -> workspace.projectActions.open(folder));
+                }
+                if (recent.getItemCount() == 0) {
+                    JMenuItem none = new JMenuItem("None yet");
+                    none.setEnabled(false);
+                    recent.add(none);
+                }
+            }
+
+            @Override
+            public void menuDeselected(javax.swing.event.MenuEvent e) {
+            }
+
+            @Override
+            public void menuCanceled(javax.swing.event.MenuEvent e) {
+            }
+        });
+        file.add(recent);
+        shortcut(item(file, "Save Project", () -> workspace.projectActions.save()), KeyEvent.VK_S);
+        item(file, "Save Project As...", () -> workspace.projectActions.saveAs())
+            .setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_S, MENU_MASK | InputEvent.SHIFT_DOWN_MASK));
+        item(file, "Apply Project to Cache...", () -> workspace.projectActions.apply());
         file.addSeparator();
 
-        JMenu load = new JMenu("Load");
-        item(load, "From Cache", fileActions::loadFromCache);
-        item(load, "From Cache File", fileActions::loadDataFile);
-        item(load, "Import", fileActions::importFile);
-        file.add(load);
-
-        JMenu save = new JMenu("Save");
-        item(save, "To Cache", fileActions::saveToCache);
-        item(save, "To Cache File", fileActions::saveDataFile);
-        item(save, "Export", () -> fileActions.export(false));
-        file.add(save);
+        // Interfaces.
+        item(file, "New Interface...", fileActions::newInterface);
+        shortcut(item(file, "Open Interface...", fileActions::loadFromCache), KeyEvent.VK_O);
+        JMenu files = new JMenu("Interface Files");
+        item(files, "Load All from a Cache File (.dat)...", fileActions::loadDataFile);
+        item(files, "Import (.rsi)...", fileActions::importFile);
+        files.addSeparator();
+        item(files, "Save All to a Cache File (.dat)...", fileActions::saveDataFile);
+        item(files, "Export (.rsi)...", () -> fileActions.export(false));
+        file.add(files);
 
         file.addSeparator();
         JMenuItem close = item(file, "Close", () -> {

@@ -23,8 +23,10 @@ and runs on JDK 27; if it isn't installed, Gradle downloads it automatically.
   * `rspsi.library`: the Library's index and search (`Library`, `Category`, `Asset`), what the
     Inspector shows for things in it (`Definitions`), pictures drawn by the client (`Previews`),
     and running that work on the game thread (`GameThread`).
-  * `rspsi.cache`: reading and writing .jag archives (`JagArchive`), sprites (`MediaArchive`), and
-    adding and removing sprites and models in the cache (`CacheAssets`).
+  * `rspsi.cache`: reading and writing .jag archives (`JagArchive`), sprites (`MediaArchive`), the
+    file stores' files with the version list (`StoreFiles`), and changing sprites (`CacheAssets`).
+  * `rspsi.project`: the Project (`Project`, with its `CacheChange`s), the cache's interfaces to
+    compare with (`Baseline`), and applying a project to the cache (`Apply`).
   * `SceneLayout` works out where everything is drawn (for clicking); `Tool` is the Scene tools;
     `Snap` is snapping; `Layers` is the edits the tools, toolbar and menus share (nudging,
     deleting, the clipboard, aligning and distributing).
@@ -32,7 +34,8 @@ and runs on JDK 27; if it isn't installed, Gradle downloads it automatically.
   screen shows the interface), `EditorMenuBar`, `EditorToolBar`, `DocumentTabs`, `LayerTree`
   (the Hierarchy), `PropertyPanel` and `ScriptEditor` (the Inspector), `SceneMouse` and `Gizmo`
   (the Scene's mouse and tool handles), `Icons`, `LibraryPanel`, `LibraryDrag`, `AssetInspector`,
-  `ModelPreview`, `SpritePreviewer`, `CacheActions`, `ConsolePanel`, `StatusBar`, `Shortcuts`,
+  `ModelPreview`, `SpritePreviewer`, `CacheActions`, `ProjectPanel`, `ProjectActions`,
+  `ProgressDialog`, `ConsolePanel`, `StatusBar`, `Shortcuts`,
   `OptionsDialog` and `FileChooser`. The menus' actions are in
   `rspsi.gui.action`.
 * `docs/interface-editor-plan.md` - where the editor is heading, and in what order.
@@ -78,7 +81,16 @@ and runs on JDK 27; if it isn't installed, Gradle downloads it automatically.
     the game does not react to the mouse.
 * **Inspector** (right): **Properties**, grouped into General, Transform (including the layer's
   x/y), Appearance and Behaviour; and **Scripts**, the selected object's client scripts.
-* **Dock** (bottom): the **Library** and the **Console** (everything printed, including errors).
+* **Dock** (bottom): the **Library**, the **Project** and the **Console** (everything printed,
+  including errors).
+  * The **Project** is the work in progress, kept apart from the cache until it is applied (File >
+    Apply Project to Cache). An untitled one is open when the editor starts; saved, it is a folder
+    in projects/ (project.json, interfaces.rsi, assets/, and history/ with the last ten
+    autosaves, every three minutes). The Project tab lists its interfaces (marked new, changed,
+    deleted or unchanged against the cache: right-click to revert one to the cache or take it
+    out), its changes to the cache's other files, and references (anything else from the Library
+    kept to hand). Opening an interface adds it; drag anything from the Library onto the tab to
+    add it.
   * The **Library** lists everything in the cache by category: interfaces, sprites, fonts, items,
     NPCs, objects, animations, graphics, models, textures, varps, varbits, floors, identity kits,
     songs, sound effects and maps. Search by ID ("5292"), range ("5290-5300"), name, or the text
@@ -95,12 +107,14 @@ and runs on JDK 27; if it isn't installed, Gradle downloads it automatically.
     image component, a model or item a model component, an NPC a chat head, an interface a
     layer), or onto an Inspector field (a sprite onto an image name, a model onto a model ID, a
     font onto a font ID, an animation onto an animation ID). Each drop is one undo step.
-  * **Right-click** to add to the cache or remove from it: sprites (a PNG as the next sprite of
-    a group, or a new group) and models (a model file, under the next ID) are written to the
-    cache straight away, after a warning that names what uses them; the cache file changed is
-    backed up to Saves first, and this cannot be undone. Interfaces can be added from an .rsi
-    file (under new IDs) or deleted: like any edit, Undo reverses that, and Save > To Cache
-    writes it.
+  * **Right-click** to add, replace or remove: sprites (a PNG as the next sprite of a group, a
+    new group, or in place of one), models and songs (a file, under the next ID or in place of
+    one), and map regions' terrain and objects files. These go into the Project, after a
+    confirmation that names what uses them; the cache changes when the project is applied. The
+    editor draws with the project's sprites straight away. Interfaces can be added to the
+    project, added as a copy with new IDs, added from an .rsi file, or deleted (undoable edits).
+    Items, NPCs, objects and the other definitions cannot be changed yet (they need writers for
+    their formats).
 * **Status bar**: what is selected, the mouse position in the interface and what it is over (or
   what a drag is doing: "Move +4, -2"), and what Undo would undo.
 
@@ -117,28 +131,27 @@ Button reloads RSPSi so changes in Scape Editor are reflected on RSPSi. Remember
 
 ### File Menu
 
-New - Lets you create a new interface
+New Project / Open Project... / Open Recent Project - Start a new project, or open a saved one
+(a progress bar shows while its interfaces are put in place)
 
-Load -\>
+Save Project (Cmd/Ctrl+S) / Save Project As... (Shift+Cmd/Ctrl+S) - Save the project in the
+projects folder
 
-From Cache - Load an interface from the currently loaded interfaceCache
+Apply Project to Cache... - Writes the project into the cache: lists everything that will change,
+backs it all up to the Saves folder, then writes it with a progress bar (the window is frozen
+until it is done). Models, songs and maps that changed load when the game starts again: it offers
+to restart.
 
-From Cache File - Load a new interfaceCache from a .dat file
+New Interface... - Create a new interface
 
-Import - Import an exported interface to the interfaceCache from a .rsi
-file
+Open Interface... (Cmd/Ctrl+O) - Open an interface by its ID (it joins the project)
 
-Save -\>
+Interface Files -\> Load All from a Cache File (.dat), Import (.rsi), Save All to a Cache File
+(.dat), Export (.rsi)
 
-To Cache - Lets you save the currently loaded interfaceCache to your own
-cache
+Close (Cmd/Ctrl+W) - Close the active interface's tab
 
-To Cache File - Save the currently loaded interfaceCache to a .dat file
-in original format
-
-Export - Export an interface to a .rsi file which you can later import
-
-Exit - \*Duh\* Prompts the editor for exit
+Exit - Offers to save the project first, if it has unsaved changes
 
 ### Edit Menu
 

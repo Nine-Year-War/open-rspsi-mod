@@ -101,6 +101,11 @@ public final class Library {
 
     private static final Map<Category, CompletableFuture<List<Entry>>> index = new EnumMap<>(Category.class);
     private static volatile MediaArchive media;
+    /**
+     * The media archive with the open project's sprite changes made, to list and draw instead of
+     * the cache's own, or null when the project changes no sprites.
+     */
+    public static volatile byte[] mediaOverlay;
 
     private Library() {
     }
@@ -408,7 +413,7 @@ public final class Library {
         if (archive != null) {
             return archive;
         }
-        byte[] raw = source.archive(MEDIA_ARCHIVE);
+        byte[] raw = (mediaOverlay != null) ? mediaOverlay : source.archive(MEDIA_ARCHIVE);
         if (raw == null) {
             return null;
         }

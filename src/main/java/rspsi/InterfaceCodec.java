@@ -191,6 +191,27 @@ public final class InterfaceCodec {
         write(file, out);
     }
 
+    private static final ThreadLocal<Buffer> TREE_BUFFER = ThreadLocal.withInitial(() -> new Buffer(new byte[EXPORT_BUFFER_SIZE]));
+
+    /** An interface and everything inside it, encoded (each once), to compare one with another. */
+    public static byte[] treeBytes(IfType root) {
+        Buffer out = TREE_BUFFER.get(); // reused: this is called often (comparing with the cache)
+        out.position = 0;
+        encodeTree(root, out, new HashSet<>());
+        return Arrays.copyOf(out.data, out.position);
+    }
+
+    /** Interfaces, and everything inside them, as an exported interface file's contents. */
+    public static byte[] exportBytes(IfType[] roots) {
+        Buffer out = new Buffer(new byte[EXPORT_BUFFER_SIZE]);
+        out.write16((roots.length != 1) ? -1 : roots[0].id);
+        Set<Integer> written = new HashSet<>();
+        for (IfType root : roots) {
+            encodeTree(root, out, written);
+        }
+        return Arrays.copyOf(out.data, out.position);
+    }
+
     /** Writes the buffer's contents to a file, creating any missing parent folders. */
     private static void write(Path file, Buffer out) throws IOException {
         Path path = file.toAbsolutePath();

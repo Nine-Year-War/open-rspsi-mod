@@ -22,6 +22,7 @@ import rspsi.Tool;
  * <p>Anywhere in the window (but see the text field rule below):
  * <ul>
  * <li>Cmd/Ctrl+Z undo; Shift+Cmd/Ctrl+Z and Ctrl+Y redo</li>
+ * <li>Cmd/Ctrl+S save the project (Shift: save as); Cmd/Ctrl+O open an interface</li>
  * <li>Cmd/Ctrl+W close the active interface; Cmd/Ctrl+1, 2, 3 zoom; Cmd/Ctrl+P Preview;
  * Cmd/Ctrl+F search the Hierarchy</li>
  * </ul>
@@ -103,6 +104,14 @@ public final class Shortcuts implements KeyEventDispatcher {
             }
             case KeyEvent.VK_1, KeyEvent.VK_2, KeyEvent.VK_3 -> workspace.setZoom(key - KeyEvent.VK_0);
             case KeyEvent.VK_P -> workspace.setPreview(!workspace.isPreview());
+            case KeyEvent.VK_S -> {
+                if (shift) {
+                    workspace.projectActions.saveAs();
+                } else {
+                    workspace.projectActions.save();
+                }
+            }
+            case KeyEvent.VK_O -> workspace.menuBar.fileActions.loadFromCache();
             case KeyEvent.VK_F -> workspace.layerTree.focusSearch();
             case KeyEvent.VK_C, KeyEvent.VK_X, KeyEvent.VK_V, KeyEvent.VK_D, KeyEvent.VK_A -> {
                 if (!layers) {
