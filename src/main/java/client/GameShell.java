@@ -459,6 +459,15 @@ public abstract class GameShell extends Canvas implements Runnable, MouseListene
         return new java.awt.Point(fit.toSourceX(canvasX), fit.toSourceY(canvasY));
     }
 
+    /**
+     * Where a point on this canvas is on the game screen, even if it is on the bars around the
+     * game (outside it, so for a drag that goes past the edge).
+     */
+    public java.awt.Point toGamePointAnywhere(int canvasX, int canvasY) {
+        ScreenFit fit = screenFit();
+        return new java.awt.Point(fit.toSourceX(canvasX), fit.toSourceY(canvasY));
+    }
+
     @Override
     public void mousePressed(MouseEvent e) {
         idleCycles = 0;

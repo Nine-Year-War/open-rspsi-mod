@@ -1,10 +1,13 @@
 package rspsi.gui;
 
+import javax.swing.ButtonGroup;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
+import javax.swing.JSpinner;
+import javax.swing.SpinnerNumberModel;
 import javax.swing.JToggleButton;
 import javax.swing.JToolBar;
 
@@ -13,12 +16,15 @@ import rspsi.Document;
 import rspsi.Editor;
 import rspsi.History;
 import rspsi.Launcher;
+import rspsi.Layers;
 import rspsi.Region;
 import rspsi.Settings;
+import rspsi.Tool;
 
 /**
- * The toolbar under the menu bar: Refresh, Undo and Redo, the active interface's region, the
- * Scene's zoom, and Preview. (The Q/W/E/R tools join it in a later phase.)
+ * The toolbar under the menu bar: Refresh; Undo and Redo; the Scene tools (Q, W, E, R); snapping
+ * and the grid; aligning and distributing; the active interface's region; the Scene's zoom; and
+ * Preview.
  */
 public class EditorToolBar extends JToolBar {
 
@@ -31,6 +37,11 @@ public class EditorToolBar extends JToolBar {
     private final JComboBox<String> region = new JComboBox<>(Region.labels());
     private final JComboBox<String> zoom = new JComboBox<>(ZOOMS);
     private final JToggleButton preview = new JToggleButton("\u25b6 Preview");
+    private final java.util.Map<Tool, JToggleButton> tools = new java.util.EnumMap<>(Tool.class);
+    private final JToggleButton snap = new JToggleButton("Snap");
+    private final JSpinner grid = new JSpinner(new SpinnerNumberModel(4, 1, 64, 1));
+    private final java.util.List<JButton> alignButtons = new java.util.ArrayList<>();
+    private final java.util.List<JButton> distributeButtons = new java.util.ArrayList<>();
     /** True while the controls are being matched to the editor, when their changes are not the user's. */
     private boolean syncing;
 
@@ -48,6 +59,60 @@ public class EditorToolBar extends JToolBar {
         redo.addActionListener(e -> History.redo());
         add(undo);
         add(redo);
+        addSeparator();
+
+        ButtonGroup toolGroup = new ButtonGroup();
+        for (Tool tool : Tool.values()) {
+            JToggleButton button = new JToggleButton(Icons.tool(tool));
+            button.setToolTipText(tool.label + " (" + tool.keyName() + "): " + tool.help);
+            button.setFocusable(false);
+            button.addActionListener(e -> {
+                if (!syncing) {
+                    workspace.setTool(tool);
+                }
+            });
+            toolGroup.add(button);
+            tools.put(tool, button);
+            add(button);
+        }
+        addSeparator();
+
+        snap.setToolTipText("Snap moves and resizes to the grid, the container and neighbours (hold \u2318/Ctrl while dragging to not snap)");
+        snap.setFocusable(false);
+        snap.addActionListener(e -> {
+            if (!syncing) {
+                workspace.setSnap(snap.isSelected());
+            }
+        });
+        add(snap);
+        add(new JLabel(" Grid "));
+        grid.setToolTipText("The snapping grid's spacing in pixels (1 for none)");
+        grid.setMaximumSize(grid.getPreferredSize());
+        grid.addChangeListener(e -> {
+            if (!syncing) {
+                workspace.setGridSize((Integer) grid.getValue());
+            }
+        });
+        add(grid);
+        addSeparator();
+
+        for (Layers.Align align : Layers.Align.values()) {
+            JButton button = new JButton(Icons.align(align));
+            button.setToolTipText(align.label + " (a single layer aligns in its container)");
+            button.setFocusable(false);
+            button.addActionListener(e -> workspace.menuBar.editActions.align(align));
+            alignButtons.add(button);
+            add(button);
+        }
+        for (boolean horizontal : new boolean[]{true, false}) {
+            JButton button = new JButton(Icons.distribute(horizontal));
+            button.setToolTipText(horizontal ? "Distribute Horizontally: equal gaps across (three or more layers)"
+                : "Distribute Vertically: equal gaps down (three or more layers)");
+            button.setFocusable(false);
+            button.addActionListener(e -> workspace.menuBar.editActions.distribute(horizontal));
+            distributeButtons.add(button);
+            add(button);
+        }
         addSeparator();
 
         add(new JLabel(" Region "));
@@ -103,6 +168,15 @@ public class EditorToolBar extends JToolBar {
             }
             zoom.setSelectedIndex(workspace.getZoom() - 1);
             preview.setSelected(workspace.isPreview());
+            if (workspace.getTool() != null) {
+                tools.get(workspace.getTool()).setSelected(true);
+            }
+            snap.setSelected(workspace.isSnap());
+            grid.setValue(workspace.getGridSize());
+            grid.setEnabled(workspace.isSnap());
+            int layers = (document == null) ? 0 : Layers.movable(document.selection).size();
+            alignButtons.forEach(button -> button.setEnabled(layers >= 1));
+            distributeButtons.forEach(button -> button.setEnabled(layers >= 3));
         } finally {
             syncing = false;
         }

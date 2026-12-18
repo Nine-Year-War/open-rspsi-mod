@@ -14,6 +14,7 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.List;
 
 import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
@@ -43,6 +44,8 @@ import rspsi.Media;
 import rspsi.SceneLayout;
 import rspsi.Selected;
 import rspsi.Settings;
+import rspsi.Snap;
+import rspsi.Tool;
 
 /**
  * The editor window, laid out like a game-engine editor: menu bar and toolbar at the top, the
@@ -89,6 +92,10 @@ public class Workspace extends Game {
     /** Outline colours: the selection's container (dim), and the component under the mouse (blue). */
     private static final int CONTAINER_COLOR = 0x808080;
     private static final int HOVER_COLOR = 0x3399ff;
+    /** Snap guide lines, and the grid's dots while dragging. */
+    private static final int GUIDE_COLOR = 0xff33cc;
+    private static final int GRID_COLOR = 0xffffff;
+    private static final int GRID_ALPHA = 70;
     /** How opaque the selection box's fill is, out of 256. */
     private static final int BOX_ALPHA = 48;
     /** How opaque the reference image is (View > Reference), out of 256. */
@@ -96,6 +103,18 @@ public class Workspace extends Game {
 
     /** The Scene's zoom: the game screen drawn 1, 2 or 3 times its size. (Before the panels.) */
     private int zoom = Settings.zoom();
+
+    /* The Scene tools (see SceneMouse) */
+    private volatile Tool tool = Settings.tool();
+    private volatile boolean snap = Settings.snap();
+    private volatile int gridSize = Settings.grid();
+    private volatile boolean spaceDown;
+    private volatile List<Snap.Guide> guides = List.of();
+    /** While dragging with snapping on: the container whose grid is drawn, and its spacing. */
+    private volatile Rectangle gridArea;
+    private volatile int gridStep;
+    /** What a drag is doing, for the status bar ("Move +4, -2"), or null. */
+    private volatile String dragInfo;
 
     public final EditorMenuBar menuBar = new EditorMenuBar(this);
     public final EditorToolBar toolBar = new EditorToolBar(this);
@@ -126,6 +145,9 @@ public class Workspace extends Game {
     private volatile boolean preview;
     private volatile SceneLayout.Placed hovered;
     private volatile Rectangle selectionBox;
+
+    /** The Scene's mouse handling. */
+    final SceneMouse sceneMouse;
 
     /** Where the mouse is on the game screen, or null if it is not over it (for the status bar). */
     public volatile Point scenePoint;
@@ -160,9 +182,10 @@ public class Workspace extends Game {
 
         initEmbedded(GAME_WIDTH, GAME_HEIGHT);
         gameInput = false; // Edit mode: the editor has the mouse (see setPreview)
-        SceneMouse sceneMouse = new SceneMouse(this);
+        sceneMouse = new SceneMouse(this);
         addMouseListener(sceneMouse);
         addMouseMotionListener(sceneMouse);
+        addMouseWheelListener(sceneMouse);
         MouseAdapter tracker = new MouseAdapter() {
             @Override
             public void mouseMoved(MouseEvent e) {
@@ -312,11 +335,26 @@ public class Workspace extends Game {
         updateWindowTitle();
     }
 
-    /** After the selection changes: refreshes the Inspector and the outlines. */
+    /** After the selection changes: refreshes the Inspector, the outlines, and what the toolbar and menus allow. */
     public void selectionChanged() {
         propertyPanel.update();
         scriptEditor.update();
         updateInterfaces();
+        toolBar.sync();
+        menuBar.sync();
+    }
+
+    /**
+     * After an edit to the layers: selects what it made (unless null, which keeps the selection),
+     * and refreshes the Hierarchy and the Inspector.
+     */
+    public void edited(List<Selected> selection) {
+        if ((selection != null) && (Editor.active() != null)) {
+            Editor.select(selection);
+        }
+        layerTree.update();
+        layerTree.showSelection();
+        selectionChanged();
     }
 
     /** After an edit, undo or redo; see {@link History#addListener}. */
@@ -351,13 +389,7 @@ public class Workspace extends Game {
     /** Scrolls the Scene back to where it was when the document's tab was last left. */
     public void restoreSceneScroll(Document document) {
         Point saved = document.sceneScroll;
-        SwingUtilities.invokeLater(() -> {
-            JViewport viewport = scene.getViewport();
-            Dimension view = viewport.getViewSize();
-            Dimension extent = viewport.getExtentSize();
-            viewport.setViewPosition(new Point(Math.clamp(saved.x, 0, Math.max(0, view.width - extent.width)),
-                Math.clamp(saved.y, 0, Math.max(0, view.height - extent.height))));
-        });
+        SwingUtilities.invokeLater(() -> setScenePosition(saved));
     }
 
     /** The Scene's zoom (1, 2 or 3). */
@@ -533,6 +565,27 @@ public class Workspace extends Game {
             }
         }
 
+        // The tool's handles, and while dragging the grid and snap guides, may reach past the
+        // interface's own edges: draw them over the whole region.
+        Draw2D.resetBounds();
+        Rectangle grid = gridArea;
+        int step = gridStep;
+        if ((grid != null) && (step >= 4)) {
+            for (int gy = grid.y; gy <= (grid.y + grid.height); gy += step) {
+                for (int gx = grid.x; gx <= (grid.x + grid.width); gx += step) {
+                    Draw2D.fillRect(gx + dx, gy + dy, 1, 1, GRID_COLOR, GRID_ALPHA);
+                }
+            }
+        }
+        Gizmo.draw(tool, layout, document.selection, dx, dy);
+        for (Snap.Guide guide : guides) {
+            if (guide.vertical()) {
+                Draw2D.drawLineY(guide.position() + dx, guide.from() + dy, (guide.to() - guide.from()) + 1, GUIDE_COLOR);
+            } else {
+                Draw2D.drawLineX(guide.from() + dx, guide.position() + dy, (guide.to() - guide.from()) + 1, GUIDE_COLOR);
+            }
+        }
+
         Rectangle box = selectionBox;
         if (box != null) {
             Draw2D.fillRect(box.x + dx, box.y + dy, box.width, box.height, HOVER_COLOR, BOX_ALPHA);
@@ -558,6 +611,94 @@ public class Workspace extends Game {
     }
 
     /* Selecting in the Scene */
+
+    /** The Scene tool in use (Q, W, E, R). */
+    public Tool getTool() {
+        return tool;
+    }
+
+    public void setTool(Tool tool) {
+        this.tool = tool;
+        Settings.setTool(tool);
+        toolBar.sync();
+        menuBar.sync();
+        updateInterfaces();
+    }
+
+    /** Whether moving and resizing snap (Cmd/Ctrl held while dragging turns it off for the drag). */
+    public boolean isSnap() {
+        return snap;
+    }
+
+    public void setSnap(boolean snap) {
+        this.snap = snap;
+        Settings.setSnap(snap);
+        toolBar.sync();
+        menuBar.sync();
+    }
+
+    /** The snapping grid's spacing (1 for no grid). */
+    public int getGridSize() {
+        return gridSize;
+    }
+
+    public void setGridSize(int gridSize) {
+        this.gridSize = Math.clamp(gridSize, 1, 64);
+        Settings.setGrid(this.gridSize);
+        toolBar.sync();
+    }
+
+    /** Whether Space is held in the Scene (dragging then pans it). */
+    public boolean isSpaceDown() {
+        return spaceDown;
+    }
+
+    public void setSpaceDown(boolean down) {
+        if (spaceDown != down) {
+            spaceDown = down;
+            setCursor(java.awt.Cursor.getPredefinedCursor(down ? java.awt.Cursor.HAND_CURSOR : java.awt.Cursor.DEFAULT_CURSOR));
+        }
+    }
+
+    /** The snap guide lines to draw (while dragging). */
+    void setGuides(List<Snap.Guide> guides) {
+        this.guides = List.copyOf(guides);
+    }
+
+    /** The grid to show while dragging: over a container's bounds, or none (null). */
+    void setGrid(Rectangle area, int step) {
+        gridArea = area;
+        gridStep = step;
+        updateInterfaces();
+    }
+
+    /** What a drag is doing, for the status bar, or null. */
+    public String getDragInfo() {
+        return dragInfo;
+    }
+
+    void setDragInfo(String info) {
+        dragInfo = info;
+    }
+
+    /** Where the Scene is scrolled to. */
+    public Point getScenePosition() {
+        return scene.getViewport().getViewPosition();
+    }
+
+    /** Scrolls the Scene (as far as it can go). */
+    public void setScenePosition(Point position) {
+        JViewport viewport = scene.getViewport();
+        Dimension view = viewport.getViewSize();
+        Dimension extent = viewport.getExtentSize();
+        viewport.setViewPosition(new Point(Math.clamp(position.x, 0, Math.max(0, view.width - extent.width)),
+            Math.clamp(position.y, 0, Math.max(0, view.height - extent.height))));
+    }
+
+    /** Passes a mouse wheel turn over the game screen on to the Scene's scroll bars. */
+    void scrollScene(java.awt.event.MouseWheelEvent event) {
+        scene.dispatchEvent(SwingUtilities.convertMouseEvent(this, event, scene));
+    }
 
     /** In Preview mode the game has the mouse and keyboard; in Edit mode (the default) the editor does. */
     public boolean isPreview() {

@@ -15,21 +15,26 @@ and runs on JDK 27; if it isn't installed, Gradle downloads it automatically.
 * `src/main/java/rspsi/` - the editor:
   * `Main` starts it; `Editor` holds the open interfaces (`Document`s: what is selected in each,
     and where it is shown, a `Region`) and the view options; `History` is undo and redo;
-    `Settings` remembers the window layout.
+    `Settings` remembers the window layout, the tool and snapping.
   * `Interfaces` finds, creates and restructures interfaces; `InterfaceCodec` reads and writes the
     interface format (.dat and .rsi files, and the cache's interface archive); `Media` has the
     fonts and images; `Backups` writes to the Saves folder; `Launcher` restarts the editor.
   * `IfTypeBean` is what the property sheet edits.
+  * `SceneLayout` works out where everything is drawn (for clicking); `Tool` is the Scene tools;
+    `Snap` is snapping; `Layers` is the edits the tools, toolbar and menus share (nudging,
+    deleting, the clipboard, aligning and distributing).
 * `src/main/java/rspsi/gui/` - the window: `Workspace` (the window, and the game client whose
   screen shows the interface), `EditorMenuBar`, `EditorToolBar`, `DocumentTabs`, `LayerTree`
-  (the Hierarchy), `PropertyPanel` and `ScriptEditor` (the Inspector), `ConsolePanel`,
-  `StatusBar`, `Shortcuts`, `OptionsDialog` and `FileChooser`. The menus' actions are in
+  (the Hierarchy), `PropertyPanel` and `ScriptEditor` (the Inspector), `SceneMouse` and `Gizmo`
+  (the Scene's mouse and tool handles), `Icons`, `ConsolePanel`, `StatusBar`, `Shortcuts`,
+  `OptionsDialog` and `FileChooser`. The menus' actions are in
   `rspsi.gui.action`.
 * `docs/interface-editor-plan.md` - where the editor is heading, and in what order.
 
 # The window
 
-* **Toolbar**: Refresh, Undo/Redo, the active interface's Region, Zoom (1x-3x) and Preview.
+* **Toolbar**: Refresh, Undo/Redo, the four Scene tools, Snap and the grid size, Align and
+  Distribute, the active interface's Region, Zoom (1x-3x) and Preview.
 * **Hierarchy** (left): every open interface and its layers. Selecting layers selects them for
   editing; selecting in another interface switches to it.
   * The **eye** beside a layer hides or shows it in the Scene (editor-only: not saved).
@@ -47,6 +52,21 @@ and runs on JDK 27; if it isn't installed, Gradle downloads it automatically.
     **Shift- or Cmd/Ctrl-click** adds or removes; **Alt-click** cycles through everything
     stacked under the mouse; **drag** draws a box that selects what is wholly inside it.
   * **Escape** deselects. The selection's container is outlined dimly.
+  * **Tools**, as in Unity (keys work in the Scene and the Hierarchy):
+    * **Q Select**: select only.
+    * **W Move**: drag the selection (or anything, which selects it) to move it; drag the red
+      or green arrow to move along x or y only.
+    * **E Rotate** (models): drag a selected model to turn it (yaw across, pitch down); the
+      mouse wheel over it zooms it.
+    * **R Resize**: drag one of the eight handles (Shift on a corner keeps the shape; several
+      layers resize together); double-click a handle to fit a text or image to its content.
+      Dragging the selection moves it.
+  * **Snapping** (toolbar Snap, Tools > Snap): moves and resizes snap to the container's and the
+    neighbours' edges and centres (magenta guides show to what), or else to the grid (counted
+    from the container's corner). Hold Cmd/Ctrl while dragging to not snap; Shift keeps a move
+    to one axis. Each drag is one undo step, and Escape cancels it.
+  * **Arrow keys** nudge the selection a pixel (Shift: 10); a burst of nudges is one undo step.
+  * **Pan** the zoomed Scene with the middle button, or Space and drag.
   * **Preview** (toolbar, or Cmd/Ctrl+P) hands the mouse and keyboard to the game, to try the
     interface as a player would (hover effects, clicks, scrolling). In Edit mode (Preview off)
     the game does not react to the mouse.
@@ -54,8 +74,8 @@ and runs on JDK 27; if it isn't installed, Gradle downloads it automatically.
   x/y), Appearance and Behaviour; and **Scripts**, the selected object's client scripts.
 * **Dock** (bottom): the **Console** (everything printed, including errors). The Library and
   Project come in later phases.
-* **Status bar**: what is selected, the mouse position in the interface and what it is over, and
-  what Undo would undo.
+* **Status bar**: what is selected, the mouse position in the interface and what it is over (or
+  what a drag is doing: "Move +4, -2"), and what Undo would undo.
 
 Every change can be undone (Cmd/Ctrl+Z) and redone (Shift+Cmd/Ctrl+Z or Ctrl+Y). The window's size
 and panel sizes are remembered.
@@ -97,6 +117,17 @@ Exit - \*Duh\* Prompts the editor for exit
 
 Undo / Redo - Undo or redo the last change (Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z); the menu names it
 
+Cut / Copy / Paste (Cmd/Ctrl+X, C, V) - Copies the selected layers and everything inside them;
+Paste puts copies after the selected layer (or on top of the interface), in this or another
+interface, with new IDs
+
+Duplicate (Cmd/Ctrl+D) - Copies the selected layers in place, with new IDs
+
+Delete (Delete or Backspace, in the Scene or Hierarchy) - Takes the selected layers out of their
+containers
+
+Select All (Cmd/Ctrl+A) - Selects every layer of the container the selection is in
+
 Move - Move an object on an interface
 
 Resize - Resize an object or container on an interface
@@ -120,9 +151,8 @@ container(s)
 Move To Bottom - Moves selected objects to the bottom of their
 container(s)
 
-Duplicate - Duplicates the selected object(s) to a specified id
-
-Remove - Removes an object from its container
+Duplicate As... - Duplicates the selected object(s) to an ID you choose (a container's copy
+shares its children; Edit > Duplicate copies them too)
 
 Find Layer - Moves to the Hierarchy's search box (Cmd/Ctrl+F)
 
@@ -153,6 +183,9 @@ Existing Object - Insert an object that already exists
 
 New Object - Insert a new object of a specified id and type
 
+Align -\> Left, Centre, Right, Top, Middle, Bottom (to each other's bounds; a single layer, in
+its container), and Distribute Horizontally / Vertically (equal gaps, three or more layers)
+
 Fix IDs() - Attempts to fix broken ids/parentIds of the current
 interface as well as its children if specified
 
@@ -160,6 +193,10 @@ Export Selected - Lets you export specific objects of an interface which
 you can later import
 
 ### Tools Menu
+
+Select / Move / Rotate / Resize (Q, W, E, R) - The Scene tool
+
+\[ \] Snap - Whether moving and resizing snap; Grid Size... sets the grid
 
 (The Magnifier is replaced by View > Zoom. The Script Editor, which edits the selected object's
 client scripts (`scripts`) and the `scriptComparator`/`scriptOperand` pairs that decide its

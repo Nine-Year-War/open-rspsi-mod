@@ -20,7 +20,7 @@ import rspsi.Selected;
 
 /**
  * The bar along the bottom of the window: what is selected, where the mouse is in the open
- * interface's coordinates and what it is over, and what Undo would undo.
+ * interface's coordinates and what it is over (or what a drag is doing), and what Undo would undo.
  */
 public class StatusBar extends JPanel {
 
@@ -52,9 +52,14 @@ public class StatusBar extends JPanel {
 
         Point point = (document == null) ? null : mouseInInterface();
         SceneLayout.Placed hovered = workspace.getHovered();
-        mouse.setText(((point == null) ? "" : "mouse " + point.x + ", " + point.y)
-            + ((hovered == null) ? "" : "  over " + IfTypeBean.typeName(hovered.selected().component().type)
+        String drag = workspace.getDragInfo();
+        String at = (point == null) ? "" : "mouse " + point.x + ", " + point.y;
+        if (drag != null) {
+            mouse.setText(drag + ((point == null) ? "" : "    " + at));
+        } else {
+            mouse.setText(at + ((hovered == null) ? "" : "  over " + IfTypeBean.typeName(hovered.selected().component().type)
                 + " " + hovered.selected().component().id));
+        }
 
         String undo = History.undoName();
         history.setText((undo == null) ? "" : "Undo: " + undo);

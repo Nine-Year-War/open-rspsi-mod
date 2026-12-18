@@ -16,6 +16,8 @@ import javax.swing.KeyStroke;
 import rspsi.Backups;
 import rspsi.Editor;
 import rspsi.History;
+import rspsi.Layers;
+import rspsi.Tool;
 import rspsi.gui.action.EditActions;
 import rspsi.gui.action.FileActions;
 import rspsi.gui.action.InterfaceActions;
@@ -64,6 +66,9 @@ public class EditorMenuBar extends JMenuBar {
     private final JMenuItem redoItem = new JMenuItem("Redo");
     private final JRadioButtonMenuItem[] zoomItems = new JRadioButtonMenuItem[3];
     private final JCheckBoxMenuItem previewItem = new JCheckBoxMenuItem("Preview");
+    private final JCheckBoxMenuItem snapItem = new JCheckBoxMenuItem("Snap");
+    private final java.util.Map<Tool, JRadioButtonMenuItem> toolItems = new java.util.EnumMap<>(Tool.class);
+    private JMenuItem pasteItem;
 
     public EditorMenuBar(Workspace workspace) {
         this.workspace = workspace;
@@ -95,6 +100,13 @@ public class EditorMenuBar extends JMenuBar {
         redoItem.setEnabled(redoName != null);
         zoomItems[workspace.getZoom() - 1].setSelected(true);
         previewItem.setSelected(workspace.isPreview());
+        if (toolItems.containsKey(workspace.getTool())) {
+            toolItems.get(workspace.getTool()).setSelected(true);
+        }
+        snapItem.setSelected(workspace.isSnap());
+        if (pasteItem != null) {
+            pasteItem.setEnabled(Layers.canPaste());
+        }
     }
 
     private JMenu fileMenu() {
@@ -135,6 +147,16 @@ public class EditorMenuBar extends JMenuBar {
         edit.add(redoItem);
         edit.addSeparator();
 
+        shortcut(item(edit, "Cut", editActions::cut), KeyEvent.VK_X);
+        shortcut(item(edit, "Copy", editActions::copy), KeyEvent.VK_C);
+        pasteItem = item(edit, "Paste", editActions::paste);
+        shortcut(pasteItem, KeyEvent.VK_V);
+        shortcut(item(edit, "Duplicate", editActions::duplicateLayers), KeyEvent.VK_D);
+        // No accelerator: Delete must not reach the layers while typing or in the Inspector.
+        item(edit, "Delete  (Delete / Backspace)", editActions::delete);
+        shortcut(item(edit, "Select All", editActions::selectAll), KeyEvent.VK_A);
+        edit.addSeparator();
+
         item(edit, "Move", editActions::move);
         item(edit, "Resize", editActions::resize);
         item(edit, "Cache Editor", editActions::openCacheEditor);
@@ -151,8 +173,7 @@ public class EditorMenuBar extends JMenuBar {
         item(layer, "Move To...", editActions::moveTo);
         item(layer, "Move To Bottom", editActions::moveToBottom);
         layer.addSeparator();
-        item(layer, "Duplicate", editActions::duplicate);
-        item(layer, "Remove", editActions::remove);
+        item(layer, "Duplicate As...", editActions::duplicateAs);
         edit.add(layer);
         edit.addSeparator();
 
@@ -198,6 +219,18 @@ public class EditorMenuBar extends JMenuBar {
         item(insert, "Existing Object", interfaceActions::insertExisting);
         item(insert, "New Object", interfaceActions::insertNew);
         iface.add(insert);
+        JMenu align = new JMenu("Align");
+        for (Layers.Align how : Layers.Align.values()) {
+            item(align, how.label.substring("Align ".length()), () -> editActions.align(how)).setIcon(Icons.align(how));
+            if (how == Layers.Align.RIGHT) {
+                align.addSeparator();
+            }
+        }
+        align.addSeparator();
+        item(align, "Distribute Horizontally", () -> editActions.distribute(true)).setIcon(Icons.distribute(true));
+        item(align, "Distribute Vertically", () -> editActions.distribute(false)).setIcon(Icons.distribute(false));
+        iface.add(align);
+        iface.addSeparator();
         item(iface, "Fix IDs()", interfaceActions::fixIds);
         iface.addSeparator();
         item(iface, "Export Selected", () -> fileActions.export(true));
@@ -206,6 +239,26 @@ public class EditorMenuBar extends JMenuBar {
 
     private JMenu toolsMenu() {
         JMenu tools = new JMenu("Tools");
+        ButtonGroup group = new ButtonGroup();
+        for (Tool tool : Tool.values()) {
+            // The keys are shown, not made accelerators: a letter must still type in text fields.
+            JRadioButtonMenuItem item = new JRadioButtonMenuItem(tool.label + "    " + tool.keyName());
+            item.setToolTipText(tool.help);
+            item.addActionListener(e -> workspace.setTool(tool));
+            group.add(item);
+            tools.add(item);
+            toolItems.put(tool, item);
+        }
+        tools.addSeparator();
+        snapItem.addActionListener(e -> workspace.setSnap(snapItem.isSelected()));
+        tools.add(snapItem);
+        item(tools, "Grid Size...", () -> {
+            String[] input = workspace.promptForNumbers("Grid Size", new String[]{"Snap to a grid of: (pixels, 1 for none)"}, Workspace.INTEGER);
+            if (input != null) {
+                workspace.setGridSize(Integer.parseInt(input[0]));
+            }
+        });
+        tools.addSeparator();
         item(tools, "Options", () -> new OptionsDialog(workspace));
         tools.addSeparator();
         checkBox(tools, "Backup Modifications to RSI File...", false, selected -> Backups.exportOnChange = selected);
@@ -218,6 +271,10 @@ public class EditorMenuBar extends JMenuBar {
         item.addActionListener(e -> action.run());
         menu.add(item);
         return item;
+    }
+
+    private static void shortcut(JMenuItem item, int key) {
+        item.setAccelerator(KeyStroke.getKeyStroke(key, MENU_MASK));
     }
 
     private static void checkBox(JMenu menu, String label, boolean selected, Consumer<Boolean> action) {

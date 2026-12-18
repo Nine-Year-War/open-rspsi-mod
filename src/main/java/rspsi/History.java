@@ -60,8 +60,12 @@ public final class History {
 
     }
 
-    private record Step(String name, Snapshot before, Snapshot after) {
+    /** One undoable step: the interfaces before and after, and when it was last added to. */
+    private record Step(String name, Snapshot before, Snapshot after, long time) {
     }
+
+    /** How long after a step another of the same kind is merged into it ({@link #recordMerging}). */
+    private static final long MERGE_MILLIS = 1000;
 
     private static final Deque<Step> undo = new ArrayDeque<>();
     private static final Deque<Step> redo = new ArrayDeque<>();
@@ -89,17 +93,86 @@ public final class History {
         if (ids == null) {
             touched = union(touched, allIds()); // the edit may have created interfaces
         }
-        Snapshot after = Snapshot.of(touched);
-        for (int id : touched) {
-            before.objects().putIfAbsent(id, null); // created by the edit: empty before it
+        push(name, before, Snapshot.of(touched));
+    }
+
+    /**
+     * Runs an edit as one undoable step, or, if the last step was the same kind of edit to the
+     * same interfaces less than a second ago, adds it to that step: holding an arrow key to nudge,
+     * or turning the mouse wheel, is then undone in one go.
+     */
+    public static void recordMerging(String name, Collection<Integer> ids, Runnable edit) {
+        Step last = undo.peek();
+        if ((last == null) || !last.name().equals(name) || !last.after().objects().keySet().equals(new java.util.HashSet<>(ids))
+            || ((System.currentTimeMillis() - last.time()) > MERGE_MILLIS)) {
+            record(name, ids, edit);
+            return;
+        }
+        Snapshot rollback = Snapshot.of(ids);
+        try {
+            edit.run();
+        } catch (RuntimeException | Error e) {
+            rollback.restore();
+            throw e;
+        }
+        undo.pop();
+        undo.push(new Step(name, last.before(), Snapshot.of(ids), System.currentTimeMillis()));
+        redo.clear();
+        Editor.markEdited(ids);
+        changed(false);
+    }
+
+    /**
+     * An edit made over time, such as a drag with a Scene tool: the interfaces are changed live
+     * while it goes on, then it is committed as one undoable step, or cancelled, which puts them
+     * back as they were.
+     */
+    public static final class Session {
+
+        private final String name;
+        private final Collection<Integer> ids;
+        private final Snapshot before;
+        private boolean finished;
+
+        private Session(String name, Collection<Integer> ids) {
+            this.name = name;
+            this.ids = List.copyOf(ids);
+            this.before = Snapshot.of(this.ids);
         }
 
-        undo.push(new Step(name, before, after));
+        /** Makes the changes so far one undoable step. */
+        public void commit() {
+            if (!finished) {
+                finished = true;
+                push(name, before, Snapshot.of(ids));
+            }
+        }
+
+        /** Puts the interfaces back as they were when the session began. */
+        public void cancel() {
+            if (!finished) {
+                finished = true;
+                before.restore();
+            }
+        }
+
+    }
+
+    /** Begins an edit made over time (see {@link Session}) to these interfaces. */
+    public static Session begin(String name, Collection<Integer> ids) {
+        return new Session(name, ids);
+    }
+
+    private static void push(String name, Snapshot before, Snapshot after) {
+        for (int id : after.objects().keySet()) {
+            before.objects().putIfAbsent(id, null); // created by the edit: empty before it
+        }
+        undo.push(new Step(name, before, after, System.currentTimeMillis()));
         while (undo.size() > LIMIT) {
             undo.removeLast();
         }
         redo.clear();
-        Editor.markEdited(touched);
+        Editor.markEdited(after.objects().keySet());
         changed(false);
     }
 

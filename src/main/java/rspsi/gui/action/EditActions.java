@@ -15,6 +15,7 @@ import rspsi.Editor;
 import rspsi.History;
 import rspsi.IfTypeBean;
 import rspsi.Interfaces;
+import rspsi.Layers;
 import rspsi.Launcher;
 import rspsi.Media;
 import rspsi.Selected;
@@ -87,6 +88,91 @@ public class EditActions {
     /** The IDs of the selected objects. */
     private static List<Integer> componentIds() {
         return Editor.selection().stream().map(selected -> selected.component().id).distinct().toList();
+    }
+
+    /* The clipboard and the Scene tools' edits (see Layers) */
+
+    /** Edit > Cut. */
+    public void cut() {
+        if ((Editor.active() != null) && (Layers.cut(Editor.selection()) > 0)) {
+            workspace.edited(List.of());
+        }
+    }
+
+    /** Edit > Copy. */
+    public void copy() {
+        if (Editor.active() != null) {
+            Layers.copy(Editor.selection());
+            workspace.menuBar.sync(); // Paste now has something to paste
+        }
+    }
+
+    /** Edit > Paste: after the selected layer, with new IDs. */
+    public void paste() {
+        if (Editor.active() == null) {
+            workspace.showMessage("Open an interface to paste into.");
+            return;
+        }
+        List<Selected> pasted = Layers.paste(Editor.active(), Editor.selection());
+        if (pasted == null) {
+            workspace.showMessage("There are not enough free interface IDs to paste into.");
+        } else if (!pasted.isEmpty()) {
+            workspace.edited(pasted);
+        }
+    }
+
+    /** Edit > Duplicate: each selected layer again, after itself, with new IDs. */
+    public void duplicateLayers() {
+        if (Editor.active() == null) {
+            return;
+        }
+        List<Selected> duplicates = Layers.duplicate(Editor.active(), Editor.selection());
+        if (duplicates == null) {
+            workspace.showMessage("There are not enough free interface IDs to duplicate into.");
+        } else if (!duplicates.isEmpty()) {
+            workspace.edited(duplicates);
+        }
+    }
+
+    /** Edit > Delete: takes the selected layers out of their containers. */
+    public void delete() {
+        if ((Editor.active() != null) && Layers.delete(Editor.selection())) {
+            workspace.edited(List.of());
+        }
+    }
+
+    /** Edit > Select All: every layer of the container the selection is in. */
+    public void selectAll() {
+        if (Editor.active() != null) {
+            workspace.edited(Layers.all(Editor.active(), Editor.selection()));
+        }
+    }
+
+    /** The arrow keys: moves the selected layers by a few pixels. */
+    public void nudge(int dx, int dy) {
+        if (Editor.active() != null) {
+            Layers.nudge(Editor.selection(), dx, dy);
+            workspace.edited(null);
+        }
+    }
+
+    /** Interface > Align: lines the selected layers up (a single one, in its container). */
+    public void align(Layers.Align align) {
+        if ((Editor.active() != null) && Layers.align(workspace.sceneLayout(), Editor.selection(), align)) {
+            workspace.edited(null);
+        }
+    }
+
+    /** Interface > Distribute: spaces three or more selected layers evenly. */
+    public void distribute(boolean horizontal) {
+        if (Editor.active() == null) {
+            return;
+        }
+        if (Layers.distribute(workspace.sceneLayout(), Editor.selection(), horizontal)) {
+            workspace.edited(null);
+        } else {
+            workspace.showMessage("Select three or more layers to distribute.");
+        }
     }
 
     /** Edit > Move: sets or changes (with + or -) the selected layers' positions. */
@@ -347,10 +433,11 @@ public class EditActions {
     }
 
     /**
-     * Edit > Layer > Duplicate: copies each selected object to a new ID (asked for each) and adds
-     * the copy as the layer after it, at the same position.
+     * Edit > Layer > Duplicate As...: copies each selected object to an ID asked for (replacing
+     * any interface there) and adds the copy as the layer after it, at the same position. The copy
+     * of a container shares its children; Edit > Duplicate copies them too, with new IDs.
      */
-    public void duplicate() {
+    public void duplicateAs() {
         if (!check("duplicate self /", Check.NOT_PARENT)) {
             return;
         }
@@ -383,33 +470,6 @@ public class EditActions {
                 }
             });
         }
-        workspace.layerTree.update();
-    }
-
-    /** Edit > Layer > Remove: takes the selected layers out of their containers (the interfaces stay). */
-    public void remove() {
-        if (!check("remove self /", Check.NOT_PARENT)) {
-            return;
-        }
-        List<Selected> selection = Editor.selection();
-        for (Selected selected : selection) {
-            if ((selected.component() == selected.parent()) || (selected.component() == Editor.topParent())) {
-                workspace.showMessage("Cannot remove self / top parent.");
-                return;
-            }
-        }
-
-        History.record("Remove", parentIds(), () -> {
-            int stage = 0;
-            for (int i = 0; i < selection.size(); i++) {
-                Selected selected = selection.get(i);
-                if ((stage != 0) && (selected.parent() != selection.get(i - 1).parent())) {
-                    stage = 0;
-                }
-                Interfaces.removeChild(selected.parent(), selected.layer() - stage);
-                stage++;
-            }
-        });
         workspace.layerTree.update();
     }
 

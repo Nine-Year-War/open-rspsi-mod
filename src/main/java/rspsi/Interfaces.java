@@ -2,7 +2,9 @@ package rspsi;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import client.IfType;
@@ -52,6 +54,17 @@ public final class Interfaces {
             }
         }
         return -1;
+    }
+
+    /** The first {@code count} unused IDs after the cache's own interfaces (fewer if not enough are free). */
+    public static List<Integer> freeIds(int count) {
+        List<Integer> free = new ArrayList<>();
+        for (int id = Math.max(0, IfType.instances.length - EXTRA_IDS); (id < IfType.instances.length) && (free.size() < count); id++) {
+            if (IfType.instances[id] == null) {
+                free.add(id);
+            }
+        }
+        return free;
     }
 
     /** Whether {@code container} is, or contains at any depth, the interface with this ID. */

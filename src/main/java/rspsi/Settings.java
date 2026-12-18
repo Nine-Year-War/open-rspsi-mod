@@ -5,7 +5,7 @@ import java.util.prefs.Preferences;
 
 /**
  * Remembered between runs (in the user's Java preferences): the window's size and place, the
- * panels' sizes and the zoom.
+ * panels' sizes, the zoom, and the Scene tool and snapping.
  */
 public final class Settings {
 
@@ -47,6 +47,37 @@ public final class Settings {
 
     public static void setZoom(int zoom) {
         PREFERENCES.putInt("zoom", zoom);
+    }
+
+    /** The Scene tool last picked. */
+    public static Tool tool() {
+        try {
+            return Tool.valueOf(PREFERENCES.get("tool", Tool.SELECT.name()));
+        } catch (IllegalArgumentException e) {
+            return Tool.SELECT;
+        }
+    }
+
+    public static void setTool(Tool tool) {
+        PREFERENCES.put("tool", tool.name());
+    }
+
+    /** Whether moving and resizing snap (to the grid, the container and neighbours). On by default. */
+    public static boolean snap() {
+        return PREFERENCES.getBoolean("snap", true);
+    }
+
+    public static void setSnap(boolean snap) {
+        PREFERENCES.putBoolean("snap", snap);
+    }
+
+    /** The snapping grid's spacing in pixels (1 is no grid). */
+    public static int grid() {
+        return Math.clamp(PREFERENCES.getInt("grid", 4), 1, 64);
+    }
+
+    public static void setGrid(int grid) {
+        PREFERENCES.putInt("grid", grid);
     }
 
 }
