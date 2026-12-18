@@ -33,8 +33,7 @@ import rspsi.cache.MediaArchive;
 import rspsi.library.Category;
 
 /**
- * A Project: the work in progress, kept apart from the cache until it is applied (as the plan's
- * section 8 has it). It holds
+ * A Project: the work in progress, kept apart from the cache until it is applied. It holds
  * <ul>
  * <li>the interfaces being worked on (working copies: the editor's, compared with the cache by
  * {@link Baseline});</li>

@@ -22,3 +22,9 @@ out/
 # Editor work: projects (project.json, interfaces.rsi, assets/, history/) and cache backups
 projects/
 Saves/
+data/training/
+data/model/
+
+# Planning documents and notes, kept out of the repository
+docs/*plan*.md
+docs/*.txt
