@@ -35,6 +35,7 @@ import rspsi.Editor;
 import rspsi.Interfaces;
 import rspsi.Log;
 import rspsi.Media;
+import rspsi.cache.Archives;
 import rspsi.cache.JagArchive;
 import rspsi.cache.MediaArchive;
 
@@ -73,9 +74,6 @@ public final class Library {
     /** An indexed asset, with the text searching matches against. */
     private record Entry(Asset asset, String haystack) {
     }
-
-    /** The cache's archive of sprites (media.jag). */
-    public static final int MEDIA_ARCHIVE = 4;
 
     /** The fonts, by font ID. */
     public static final String[] FONT_NAMES = {"p11_full", "p12_full", "b12_full", "q8_full"};
@@ -413,7 +411,7 @@ public final class Library {
         if (archive != null) {
             return archive;
         }
-        byte[] raw = (mediaOverlay != null) ? mediaOverlay : source.archive(MEDIA_ARCHIVE);
+        byte[] raw = (mediaOverlay != null) ? mediaOverlay : source.archive(Archives.MEDIA);
         if (raw == null) {
             return null;
         }

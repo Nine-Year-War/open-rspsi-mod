@@ -22,7 +22,7 @@ import rspsi.Launcher;
 import rspsi.Log;
 import rspsi.Media;
 import rspsi.Settings;
-import rspsi.cache.CacheAssets;
+import rspsi.cache.Archives;
 import rspsi.cache.JagArchive;
 import rspsi.cache.MediaArchive;
 import rspsi.library.Library;
@@ -234,7 +234,7 @@ final class ProjectActions {
         // The cache is what the editor draws from now.
         try {
             Library.mediaOverlay = null;
-            Media.cacheArchiveChanged(new FileArchive(CacheAssets.read(workspace.filestores[0], CacheAssets.MEDIA_ARCHIVE)));
+            Media.cacheArchiveChanged(new FileArchive(Archives.read(workspace.filestores[0], Archives.MEDIA)));
         } catch (IOException e) {
             Log.error("Could not read the media archive", e);
         }
@@ -329,7 +329,7 @@ final class ProjectActions {
             return;
         }
         try {
-            byte[] raw = CacheAssets.read(archives, CacheAssets.MEDIA_ARCHIVE);
+            byte[] raw = Archives.read(archives, Archives.MEDIA);
             byte[] drawn = raw;
             if (project.changesSprites()) {
                 JagArchive archive = JagArchive.read(raw);

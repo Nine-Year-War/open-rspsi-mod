@@ -9,7 +9,8 @@ import client.IfType;
 import rspsi.Document;
 import rspsi.InterfaceCodec;
 import rspsi.Interfaces;
-import rspsi.cache.CacheAssets;
+import rspsi.cache.Archives;
+import rspsi.cache.Sprites;
 import rspsi.cache.JagArchive;
 import rspsi.cache.MediaArchive;
 import rspsi.cache.StoreFiles;
@@ -81,20 +82,20 @@ public final class Apply {
 
         // Backups of all of it, before anything is written.
         progress.step("Backing up what will change", done, total);
-        CacheAssets.backup("interfaces", CacheAssets.read(archives, CacheAssets.INTERFACE_ARCHIVE));
+        Archives.backup("interfaces", Archives.read(archives, Archives.INTERFACES));
         if (sprites) {
-            CacheAssets.backup("media", CacheAssets.read(archives, CacheAssets.MEDIA_ARCHIVE));
+            Archives.backup("media", Archives.read(archives, Archives.MEDIA));
         }
         JagArchive versionlist = null;
         if (!fileChanges.isEmpty()) {
-            byte[] raw = CacheAssets.read(archives, CacheAssets.VERSIONLIST_ARCHIVE);
-            CacheAssets.backup("versionlist", raw);
+            byte[] raw = Archives.read(archives, Archives.VERSIONLIST);
+            Archives.backup("versionlist", raw);
             versionlist = JagArchive.read(raw);
             for (CacheChange change : fileChanges) {
                 if (change.action() != CacheChange.Action.ADD) {
                     byte[] old = stores[store(change).index].read(change.id());
                     if (old != null) {
-                        CacheAssets.backup(change.kind().name().toLowerCase() + "_" + change.id(), old);
+                        Archives.backup(change.kind().name().toLowerCase() + "_" + change.id(), old);
                     }
                 }
             }
@@ -104,13 +105,13 @@ public final class Apply {
         // Interfaces: the editor's, which are the cache's with the project's changes.
         if (!summary.interfaces().isEmpty()) {
             progress.step("Writing " + summary.interfaces().size() + " interfaces", done, total);
-            JagArchive archive = JagArchive.read(CacheAssets.read(archives, CacheAssets.INTERFACE_ARCHIVE));
+            JagArchive archive = JagArchive.read(Archives.read(archives, Archives.INTERFACES));
             byte[] data;
             synchronized (Interfaces.LOCK) {
                 data = InterfaceCodec.encodeAll();
             }
             archive.put("data", data);
-            CacheAssets.writeArchive(archives, CacheAssets.INTERFACE_ARCHIVE, archive.write());
+            Archives.write(archives, Archives.INTERFACES, archive.write());
             done++;
         }
 
@@ -118,11 +119,11 @@ public final class Apply {
         int approximated = 0;
         if (sprites) {
             progress.step("Writing sprites", done, total);
-            JagArchive archive = JagArchive.read(CacheAssets.read(archives, CacheAssets.MEDIA_ARCHIVE));
+            JagArchive archive = JagArchive.read(Archives.read(archives, Archives.MEDIA));
             MediaArchive media = MediaArchive.decode(archive);
             approximated = project.applySprites(media, archive);
             media.encodeInto(archive);
-            CacheAssets.writeArchive(archives, CacheAssets.MEDIA_ARCHIVE, archive.write());
+            Archives.write(archives, Archives.MEDIA, archive.write());
             done++;
         }
 
@@ -140,7 +141,7 @@ public final class Apply {
         }
         if (versionlist != null) {
             progress.step("Writing the version list", done, total);
-            CacheAssets.writeArchive(archives, CacheAssets.VERSIONLIST_ARCHIVE, versionlist.write());
+            Archives.write(archives, Archives.VERSIONLIST, versionlist.write());
             done++;
         }
 

@@ -41,11 +41,11 @@ import rspsi.History;
 import rspsi.Interfaces;
 import rspsi.Log;
 import rspsi.Media;
-import rspsi.SceneLayout;
+import rspsi.scene.SceneLayout;
 import rspsi.Selected;
 import rspsi.Settings;
-import rspsi.Snap;
-import rspsi.Tool;
+import rspsi.scene.Snap;
+import rspsi.scene.Tool;
 
 /**
  * The editor window, laid out like a game-engine editor: menu bar and toolbar at the top, the
@@ -121,7 +121,7 @@ public class Workspace extends Game {
     public final EditorMenuBar menuBar = new EditorMenuBar(this);
     public final EditorToolBar toolBar = new EditorToolBar(this);
     public final DocumentTabs documentTabs = new DocumentTabs();
-    public final LayerTree layerTree = new LayerTree(this);
+    public final HierarchyPanel hierarchy = new HierarchyPanel(this);
     public final PropertyPanel propertyPanel = new PropertyPanel(this);
     public final ScriptEditor scriptEditor = new ScriptEditor(this);
     public final ConsolePanel console = new ConsolePanel();
@@ -252,11 +252,11 @@ public class Workspace extends Game {
         dock.addTab("Project", projectPanel);
         dock.addTab("Console", console);
         dock.setPreferredSize(new Dimension(400, DOCK_HEIGHT));
-        layerTree.setPreferredSize(new Dimension(HIERARCHY_WIDTH, 400));
+        hierarchy.setPreferredSize(new Dimension(HIERARCHY_WIDTH, 400));
 
         inspectorSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, center, inspector);
         inspectorSplit.setResizeWeight(1);
-        hierarchySplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, layerTree, inspectorSplit);
+        hierarchySplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, hierarchy, inspectorSplit);
         hierarchySplit.setResizeWeight(0);
         dockSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, hierarchySplit, dock);
         dockSplit.setResizeWeight(1);
@@ -345,7 +345,7 @@ public class Workspace extends Game {
      */
     public void documentsChanged() {
         documentTabs.sync();
-        layerTree.update();
+        hierarchy.update();
         selectionChanged();
         toolBar.sync();
         updateWindowTitle();
@@ -403,8 +403,8 @@ public class Workspace extends Game {
         if ((selection != null) && (Editor.active() != null)) {
             Editor.select(selection);
         }
-        layerTree.update();
-        layerTree.showSelection();
+        hierarchy.update();
+        hierarchy.showSelection();
         selectionChanged();
     }
 
@@ -426,7 +426,7 @@ public class Workspace extends Game {
         }
         toolBar.sync();
         menuBar.sync();
-        layerTree.repaint(); // its "*" for unsaved edits
+        hierarchy.repaint(); // its "*" for unsaved edits
         if (Editor.active() != null) {
             Backups.onChange(); // Tools > Backup Modifications, after every change
         }
@@ -802,7 +802,7 @@ public class Workspace extends Game {
         }
         setSelectionBox(null);
         Editor.select(java.util.List.of());
-        layerTree.showSelection();
+        hierarchy.showSelection();
         selectionChanged();
     }
 

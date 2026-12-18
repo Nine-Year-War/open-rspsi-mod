@@ -48,7 +48,7 @@ import rspsi.Editor;
 import rspsi.History;
 import rspsi.IfTypeBean;
 import rspsi.Interfaces;
-import rspsi.SceneLayout;
+import rspsi.scene.SceneLayout;
 import rspsi.Selected;
 
 /**
@@ -64,7 +64,7 @@ import rspsi.Selected;
  * <li>The search box finds layers by ID, type, text or image name; Enter finds the next one.</li>
  * </ul>
  */
-public class LayerTree extends JPanel {
+public class HierarchyPanel extends JPanel {
 
     /**
      * What a node stands for: an open interface ({@code layer} -1), or one layer of a container
@@ -107,7 +107,7 @@ public class LayerTree extends JPanel {
     /** True while the tree is rebuilt or its selection set by the editor, not the user. */
     private boolean updating;
 
-    public LayerTree(Workspace workspace) {
+    public HierarchyPanel(Workspace workspace) {
         super(new BorderLayout());
         this.workspace = workspace;
         tree.setRootVisible(false);

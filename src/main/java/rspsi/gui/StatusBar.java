@@ -15,7 +15,7 @@ import rspsi.Document;
 import rspsi.Editor;
 import rspsi.History;
 import rspsi.IfTypeBean;
-import rspsi.SceneLayout;
+import rspsi.scene.SceneLayout;
 import rspsi.Selected;
 
 /**
@@ -48,7 +48,7 @@ public class StatusBar extends JPanel {
 
     private void refresh() {
         Document document = Editor.active();
-        selection.setText((document == null) ? "No interface open. File > Load > From Cache, or File > New." : describe(document));
+        selection.setText((document == null) ? "No interface open. File > Open Interface, or File > New Interface." : describe(document));
 
         Point point = (document == null) ? null : mouseInInterface();
         SceneLayout.Placed hovered = workspace.getHovered();

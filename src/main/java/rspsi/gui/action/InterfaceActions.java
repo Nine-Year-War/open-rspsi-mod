@@ -87,7 +87,7 @@ public class InterfaceActions {
 
         int layer = insertLayer(target);
         History.record("Insert " + id, List.of(target.id), () -> Interfaces.insertChild(target, layer, id, 0, 0));
-        workspace.layerTree.update();
+        workspace.hierarchy.update();
     }
 
     /** Interface > Insert > New Object: creates an object of a type (0-8) and adds it as a layer. */
@@ -140,7 +140,7 @@ public class InterfaceActions {
             Interfaces.createDefault(newId, newType);
             Interfaces.insertChild(target, layer, newId, 0, 0);
         });
-        workspace.layerTree.update();
+        workspace.hierarchy.update();
     }
 
     /**

@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 
 import client.IfType;
+import rspsi.scene.SceneLayout;
 
 /**
  * Edits to the selected layers that the Scene tools, the toolbar and the Edit menu share:

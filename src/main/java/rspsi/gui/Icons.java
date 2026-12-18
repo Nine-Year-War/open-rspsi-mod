@@ -13,7 +13,7 @@ import javax.swing.Icon;
 import javax.swing.UIManager;
 
 import rspsi.Layers;
-import rspsi.Tool;
+import rspsi.scene.Tool;
 
 /**
  * The toolbar's icons, drawn rather than loaded, in the text colour so they suit the look and

@@ -1,4 +1,4 @@
-package rspsi;
+package rspsi.scene;
 
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -8,6 +8,10 @@ import java.util.List;
 import java.util.function.Predicate;
 
 import client.IfType;
+import rspsi.Document;
+import rspsi.Interfaces;
+import rspsi.Region;
+import rspsi.Selected;
 
 /**
  * Where each component of an interface is drawn on the game screen, in drawing order, worked out

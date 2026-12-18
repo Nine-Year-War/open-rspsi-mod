@@ -1,4 +1,4 @@
-package rspsi;
+package rspsi.scene;
 
 import java.awt.event.KeyEvent;
 

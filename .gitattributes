@@ -1,0 +1,17 @@
+# Line endings: normalised in the repository, native when checked out, so the project builds the
+# same on Windows, Linux and macOS.
+* text=auto
+
+# Scripts that must keep their platform's line endings.
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+
+# Binary files: never changed.
+*.png binary
+*.jpg binary
+*.gif binary
+*.jar binary
+*.dat binary
+*.rsi binary
+*.idx* binary

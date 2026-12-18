@@ -25,7 +25,7 @@ import rspsi.History;
 import rspsi.IfTypeBean;
 import rspsi.Interfaces;
 import rspsi.Layers;
-import rspsi.SceneLayout;
+import rspsi.scene.SceneLayout;
 import rspsi.Selected;
 import rspsi.cache.MediaArchive;
 import rspsi.library.Asset;
@@ -184,7 +184,7 @@ final class LibraryDrag extends MouseAdapter {
         if (under == workspace) {
             return sceneDrop(workspace.toGamePoint(local.x, local.y));
         }
-        if (under == workspace.layerTree.getTree()) {
+        if (under == workspace.hierarchy.getTree()) {
             return treeDrop(local);
         }
         if (SwingUtilities.isDescendingFrom(under, workspace.projectPanel)) {
@@ -225,7 +225,7 @@ final class LibraryDrag extends MouseAdapter {
             @Override
             public void hint() {
                 workspace.setDropPreview(ghost);
-                workspace.layerTree.setDropHint(null, false);
+                workspace.hierarchy.setDropHint(null, false);
             }
 
             @Override
@@ -240,7 +240,7 @@ final class LibraryDrag extends MouseAdapter {
         if (!insertable(dragging)) {
             return null;
         }
-        LayerTree.LibraryTarget target = workspace.layerTree.libraryTargetAt(point);
+        HierarchyPanel.LibraryTarget target = workspace.hierarchy.libraryTargetAt(point);
         if (target == null) {
             return null;
         }
@@ -249,7 +249,7 @@ final class LibraryDrag extends MouseAdapter {
             @Override
             public void hint() {
                 workspace.setDropPreview(null);
-                workspace.layerTree.setDropHint(target.mark(), target.into());
+                workspace.hierarchy.setDropHint(target.mark(), target.into());
             }
 
             @Override
@@ -268,7 +268,7 @@ final class LibraryDrag extends MouseAdapter {
             @Override
             public void hint() {
                 workspace.setDropPreview(null);
-                workspace.layerTree.setDropHint(null, false);
+                workspace.hierarchy.setDropHint(null, false);
             }
 
             @Override
@@ -304,7 +304,7 @@ final class LibraryDrag extends MouseAdapter {
             @Override
             public void hint() {
                 workspace.setDropPreview(null);
-                workspace.layerTree.setDropHint(null, false);
+                workspace.hierarchy.setDropHint(null, false);
                 sheet.changeSelection(row, 1, false, false);
             }
 
@@ -325,7 +325,7 @@ final class LibraryDrag extends MouseAdapter {
 
     private void clearHints() {
         workspace.setDropPreview(null);
-        workspace.layerTree.setDropHint(null, false);
+        workspace.hierarchy.setDropHint(null, false);
     }
 
     /* What a drop does */

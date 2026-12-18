@@ -12,7 +12,7 @@ import javax.swing.text.JTextComponent;
 
 import rspsi.Editor;
 import rspsi.History;
-import rspsi.Tool;
+import rspsi.scene.Tool;
 
 /**
  * The editor's keyboard shortcuts, for the whole window. They are caught before any component
@@ -62,7 +62,7 @@ public final class Shortcuts implements KeyEventDispatcher {
         }
         Component focus = event.getComponent();
         boolean scene = focus == workspace;
-        boolean tree = focus == workspace.layerTree.getTree();
+        boolean tree = focus == workspace.hierarchy.getTree();
 
         if (event.getID() == KeyEvent.KEY_RELEASED) {
             if (event.getKeyCode() == KeyEvent.VK_SPACE) {
@@ -112,7 +112,7 @@ public final class Shortcuts implements KeyEventDispatcher {
                 }
             }
             case KeyEvent.VK_O -> workspace.menuBar.fileActions.loadFromCache();
-            case KeyEvent.VK_F -> workspace.layerTree.focusSearch();
+            case KeyEvent.VK_F -> workspace.hierarchy.focusSearch();
             case KeyEvent.VK_C, KeyEvent.VK_X, KeyEvent.VK_V, KeyEvent.VK_D, KeyEvent.VK_A -> {
                 if (!layers) {
                     return false; // the focused component's own (a text field's copy, say), or the menu's

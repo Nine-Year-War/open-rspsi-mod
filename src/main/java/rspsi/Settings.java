@@ -3,6 +3,8 @@ package rspsi;
 import java.awt.Rectangle;
 import java.util.prefs.Preferences;
 
+import rspsi.scene.Tool;
+
 /**
  * Remembered between runs (in the user's Java preferences): the window's size and place, the
  * panels' sizes, the zoom, and the Scene tool and snapping.

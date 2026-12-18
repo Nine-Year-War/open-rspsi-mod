@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "rspsi"
-version = "1.0-SNAPSHOT"
+version = "2.5.5F"
 
 java {
     toolchain {

@@ -3,16 +3,11 @@ package rspsi.gui.action;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 
 import javax.swing.JOptionPane;
 
-
-import client.FileArchive;
-import client.FileStore;
 import client.IfType;
-import rspsi.Backups;
 import rspsi.Editor;
 import rspsi.History;
 import rspsi.InterfaceCodec;
@@ -28,7 +23,6 @@ import rspsi.gui.Workspace;
 public class FileActions {
 
     /** The cache's interface archive: archive 3 of its first store. */
-    private static final int INTERFACE_ARCHIVE = 3;
 
     private final Workspace workspace;
 
@@ -36,7 +30,7 @@ public class FileActions {
         this.workspace = workspace;
     }
 
-    /** File > New: creates an empty screen-sized container and opens it. */
+    /** File > New Interface: creates an empty screen-sized container and opens it. */
     public void newInterface() {
         while (true) {
             String[] input = workspace.promptForNumbers("New Interface",
@@ -68,9 +62,9 @@ public class FileActions {
         }
     }
 
-    /** File > Load > From Cache: opens an interface (or the parent of one that is not a parent). */
+    /** File > Open Interface: opens an interface (or the parent of one that is not a parent). */
     public void loadFromCache() {
-        String[] input = workspace.promptForNumbers("Load From Cache", new String[]{"Interface ID:"}, Workspace.INTEGER);
+        String[] input = workspace.promptForNumbers("Open Interface", new String[]{"Interface ID:"}, Workspace.INTEGER);
         if (input == null) {
             return;
         }
@@ -87,7 +81,7 @@ public class FileActions {
         }
     }
 
-    /** File > Load > From Cache File: replaces every interface with those in an interface data file. */
+    /** File > Interface Files > Load All from a Cache File: replaces every interface with those in an interface data file. */
     public void loadDataFile() {
         FileChooser.open(workspace.getWindow(), "Open File...", Editor.lastDirectory, FileChooser.Kind.INTERFACE_DATA, file -> {
             try {
@@ -105,7 +99,7 @@ public class FileActions {
         });
     }
 
-    /** File > Load > Import: adds the interfaces in an exported interface file, and opens it. */
+    /** File > Interface Files > Import: adds the interfaces in an exported interface file, and opens it. */
     public void importFile() {
         FileChooser.open(workspace.getWindow(), "Import Interface...", Editor.lastDirectory, FileChooser.Kind.EXPORTED_INTERFACE, file -> {
             int id;
@@ -126,7 +120,7 @@ public class FileActions {
         });
     }
 
-    /** File > Save > To Cache File: writes every interface to an interface data file. */
+    /** File > Interface Files > Save All to a Cache File: writes every interface to an interface data file. */
     public void saveDataFile() {
         if (Editor.topParent() == null) {
             workspace.showMessage("Nothing Loaded.");
@@ -147,7 +141,7 @@ public class FileActions {
     }
 
     /**
-     * File > Save > Export (the open interface), or Interface > Export Selected (the selected
+     * File > Interface Files > Export (the open interface), or Interface > Export Selected (the selected
      * objects): writes them to an exported interface file.
      */
     public void export(boolean selectionOnly) {

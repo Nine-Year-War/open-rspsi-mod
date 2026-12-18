@@ -19,7 +19,7 @@ import rspsi.Launcher;
 import rspsi.Layers;
 import rspsi.Region;
 import rspsi.Settings;
-import rspsi.Tool;
+import rspsi.scene.Tool;
 
 /**
  * The toolbar under the menu bar: Refresh; Undo and Redo; the Scene tools (Q, W, E, R); snapping

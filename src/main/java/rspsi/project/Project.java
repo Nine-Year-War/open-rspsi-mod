@@ -27,7 +27,7 @@ import client.IfType;
 import rspsi.InterfaceCodec;
 import rspsi.Interfaces;
 import rspsi.Region;
-import rspsi.cache.CacheAssets;
+import rspsi.cache.Sprites;
 import rspsi.cache.JagArchive;
 import rspsi.cache.MediaArchive;
 import rspsi.library.Category;
@@ -259,9 +259,9 @@ public final class Project {
             }
             int hash = JagArchive.hash(change.group() + ".dat");
             switch (change.action()) {
-                case ADD -> approximated += CacheAssets.addSprite(media, archive, change.group(), picture(change)).approximated();
-                case REPLACE -> approximated += CacheAssets.replaceSprite(media, hash, change.id(), picture(change));
-                case REMOVE -> CacheAssets.removeSprite(media, hash, change.id());
+                case ADD -> approximated += Sprites.addSprite(media, archive, change.group(), picture(change)).approximated();
+                case REPLACE -> approximated += Sprites.replaceSprite(media, hash, change.id(), picture(change));
+                case REMOVE -> Sprites.removeSprite(media, hash, change.id());
             }
         }
         return approximated;

@@ -9,9 +9,9 @@ import java.util.List;
 import client.Draw2D;
 import client.IfType;
 import rspsi.Layers;
-import rspsi.SceneLayout;
+import rspsi.scene.SceneLayout;
 import rspsi.Selected;
-import rspsi.Tool;
+import rspsi.scene.Tool;
 
 /**
  * The handles a Scene tool shows on the selection, as in Unity: the Move tool's arrows (along x,

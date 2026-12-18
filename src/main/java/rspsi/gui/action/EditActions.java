@@ -22,8 +22,10 @@ import rspsi.Selected;
 import rspsi.gui.Workspace;
 
 /**
- * The Edit menu: moving, resizing and restyling the selected objects, and reordering, duplicating
- * and removing layers.
+ * The Edit menu: the clipboard (cut, copy, paste, duplicate), delete and select all; moving,
+ * resizing and restyling the selected objects; and reordering and duplicating layers. Also the
+ * arrow keys' nudging, and the Interface menu's Align and Distribute, which share their edits
+ * (see {@link rspsi.Layers}).
  *
  * <p>Layer operations take the selection in tree order and keep a running offset ({@code stage})
  * for the layers already moved within the same parent, so several layers move as a block.
@@ -196,7 +198,7 @@ public class EditActions {
         });
 
         workspace.propertyPanel.update();
-        workspace.layerTree.update();
+        workspace.hierarchy.update();
     }
 
     /** Edit > Resize: sets or changes (with + or -) the selected objects' sizes. */
@@ -316,7 +318,7 @@ public class EditActions {
                 stage++;
             }
         });
-        workspace.layerTree.update();
+        workspace.hierarchy.update();
     }
 
     /**
@@ -375,7 +377,7 @@ public class EditActions {
                 stage++;
             }
         });
-        workspace.layerTree.update();
+        workspace.hierarchy.update();
     }
 
     /**
@@ -408,7 +410,7 @@ public class EditActions {
                 Interfaces.moveChild(selected.parent(), selected.layer(), selected.layer() + delta);
             }
         });
-        workspace.layerTree.update();
+        workspace.hierarchy.update();
     }
 
     /** Edit > Layer > Move To Bottom: the selected layers go to the top-most layer (drawn last). */
@@ -429,7 +431,7 @@ public class EditActions {
                 stage++;
             }
         });
-        workspace.layerTree.update();
+        workspace.hierarchy.update();
     }
 
     /**
@@ -470,7 +472,7 @@ public class EditActions {
                 }
             });
         }
-        workspace.layerTree.update();
+        workspace.hierarchy.update();
     }
 
 }

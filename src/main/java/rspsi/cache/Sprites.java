@@ -1,34 +1,23 @@
 package rspsi.cache;
 
 import java.awt.image.BufferedImage;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 
-import client.FileStore;
-import rspsi.Backups;
-
 /**
- * Adding and removing assets in the cache itself (the Library's right-click actions): sprites in
- * the media archive, and models in the model store with their entries in the version list.
- * Whatever is changed is backed up to the Saves folder first. These are written straight to the
- * cache: they are not undoable edits.
+ * Changing the sprites of a media archive in memory ({@link MediaArchive}): adding a picture as a
+ * group's next sprite (or a new group's first), replacing a sprite with a picture, and removing
+ * one. A picture's transparent edges are trimmed (they become the sprite's offset), and its
+ * colours join the group's palette; any it has no room for are drawn with the nearest it has.
+ * A Project uses these to draw its sprite changes before they are applied, and to apply them.
  */
-public final class CacheAssets {
+public final class Sprites {
 
-    /** The archives of the first store: interfaces, media (sprites) and the version list. */
-    public static final int INTERFACE_ARCHIVE = 3;
-    public static final int MEDIA_ARCHIVE = 4;
-    public static final int VERSIONLIST_ARCHIVE = 5;
     /** The most colours a sprite group can have (its palette size is a byte, and index 0 is transparent). */
     public static final int MAX_COLOURS = 254;
 
-    private CacheAssets() {
+    private Sprites() {
     }
-
-    /* Sprites */
 
     /** How a picture was made into a sprite: where it went, and how many colours had to be approximated. */
     public record AddedSprite(String group, int index, int approximated, boolean newGroup) {
@@ -96,27 +85,6 @@ public final class CacheAssets {
     private static MediaArchive.Group group(MediaArchive media, int hash) {
         return media.groups().stream().filter(g -> g.hash == hash).findFirst()
             .orElseThrow(() -> new IllegalArgumentException("No such sprite group"));
-    }
-
-    /** Adds a picture as a sprite and writes the cache's media archive (backed up first). */
-    public static AddedSprite addSprite(FileStore archives, String group, BufferedImage picture) throws IOException {
-        JagArchive jag = JagArchive.read(read(archives, MEDIA_ARCHIVE));
-        MediaArchive media = MediaArchive.decode(jag);
-        AddedSprite added = addSprite(media, jag, group, picture);
-        backup("media", jag.write());
-        media.encodeInto(jag);
-        writeArchive(archives, MEDIA_ARCHIVE, jag.write());
-        return added;
-    }
-
-    /** Removes a sprite and writes the cache's media archive (backed up first). */
-    public static void removeSprite(FileStore archives, int groupHash, int index) throws IOException {
-        JagArchive jag = JagArchive.read(read(archives, MEDIA_ARCHIVE));
-        MediaArchive media = MediaArchive.decode(jag);
-        removeSprite(media, groupHash, index);
-        backup("media", jag.write());
-        media.encodeInto(jag);
-        writeArchive(archives, MEDIA_ARCHIVE, jag.write());
     }
 
     /** A picture as a sprite of a group: trimmed, its colours in (or added to) the group's palette. */
@@ -202,66 +170,6 @@ public final class CacheAssets {
             }
         }
         return best;
-    }
-
-    /* Models */
-
-    /**
-     * Adds a model file under the next ID and writes the version list (backed up first). Returns
-     * the ID. The running client learns of it when it starts again (Refresh).
-     */
-    public static int addModel(FileStore archives, FileStore models, byte[] file) throws IOException {
-        if (file.length < 18) {
-            throw new IllegalArgumentException("That is too short to be a model");
-        }
-        JagArchive versionlist = JagArchive.read(read(archives, VERSIONLIST_ARCHIVE));
-        backup("versionlist", versionlist.write());
-        int id = StoreFiles.add(models, versionlist, StoreFiles.Store.MODELS, file);
-        writeArchive(archives, VERSIONLIST_ARCHIVE, versionlist.write());
-        return id;
-    }
-
-    /** Removes a model (its ID stays taken) and writes the version list (both backed up first). */
-    public static void removeModel(FileStore archives, FileStore models, int id) throws IOException {
-        JagArchive versionlist = JagArchive.read(read(archives, VERSIONLIST_ARCHIVE));
-        byte[] data = models.read(id);
-        if (data != null) {
-            backup("model_" + id, data);
-        }
-        backup("versionlist", versionlist.write());
-        StoreFiles.remove(models, versionlist, StoreFiles.Store.MODELS, id);
-        writeArchive(archives, VERSIONLIST_ARCHIVE, versionlist.write());
-    }
-
-
-    /* Archives */
-
-    /** An archive of the first store, or an error if the cache does not have it. */
-    public static byte[] read(FileStore archives, int id) throws IOException {
-        byte[] data = archives.read(id);
-        if (data == null) {
-            throw new IOException("The cache has no archive " + id);
-        }
-        return data;
-    }
-
-    /** Writes an archive of the first store: over the old one, or (if it does not fit) as a new chain. */
-    public static void writeArchive(FileStore archives, int id, byte[] data) throws IOException {
-        if (!archives.write(data, id, data.length, true) && !archives.write(data, id, data.length, false)) {
-            throw new IOException("Could not write archive " + id + " to the cache");
-        }
-    }
-
-    /** Saves a copy of what is about to change to the Saves folder; returns where. */
-    public static Path backup(String what, byte[] data) throws IOException {
-        Path file = Backups.timestamped("_" + what + "_backup.dat");
-        // Never over an earlier backup (two changes in the same second): number them.
-        for (int n = 2; Files.exists(file); n++) {
-            file = Backups.timestamped("_" + what + "_backup_" + n + ".dat");
-        }
-        Files.createDirectories(file.getParent());
-        Files.write(file, data);
-        return file;
     }
 
 }

@@ -179,7 +179,7 @@ public class PropertyPanel extends JPanel {
             });
             workspace.updateInterfaces();
             if (name.equals("type") || name.equals("x") || name.equals("y")) {
-                workspace.layerTree.update(); // the tree shows types and positions
+                workspace.hierarchy.update(); // the tree shows types and positions
             }
             if (name.equals("type")) {
                 // Another type has other properties: show its own (once the sheet has finished this event).

@@ -21,11 +21,11 @@ import rspsi.Editor;
 import rspsi.History;
 import rspsi.Interfaces;
 import rspsi.Layers;
-import rspsi.SceneLayout;
-import rspsi.SceneLayout.Placed;
+import rspsi.scene.SceneLayout;
+import rspsi.scene.SceneLayout.Placed;
 import rspsi.Selected;
-import rspsi.Snap;
-import rspsi.Tool;
+import rspsi.scene.Snap;
+import rspsi.scene.Tool;
 
 /**
  * The mouse in the Scene (in Edit mode; in Preview mode the game has it).
@@ -535,7 +535,7 @@ final class SceneMouse extends MouseAdapter {
         workspace.setGuides(List.of());
         workspace.setGrid(null, 0);
         workspace.setDragInfo(null);
-        workspace.layerTree.update();
+        workspace.hierarchy.update();
         workspace.selectionChanged();
     }
 
@@ -670,7 +670,7 @@ final class SceneMouse extends MouseAdapter {
             return (placed == null) ? Integer.MAX_VALUE : placed.order();
         }));
         Editor.select(ordered);
-        workspace.layerTree.showSelection();
+        workspace.hierarchy.showSelection();
         workspace.selectionChanged();
     }
 
@@ -687,7 +687,7 @@ final class SceneMouse extends MouseAdapter {
                 }
             }
         });
-        workspace.layerTree.update();
+        workspace.hierarchy.update();
         workspace.selectionChanged();
     }
 

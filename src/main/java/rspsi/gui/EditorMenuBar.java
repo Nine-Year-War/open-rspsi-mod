@@ -17,7 +17,7 @@ import rspsi.Backups;
 import rspsi.Editor;
 import rspsi.History;
 import rspsi.Layers;
-import rspsi.Tool;
+import rspsi.scene.Tool;
 import rspsi.gui.action.EditActions;
 import rspsi.gui.action.FileActions;
 import rspsi.gui.action.InterfaceActions;
@@ -206,7 +206,7 @@ public class EditorMenuBar extends JMenuBar {
         edit.add(layer);
         edit.addSeparator();
 
-        JMenuItem find = item(edit, "Find Layer", () -> workspace.layerTree.focusSearch());
+        JMenuItem find = item(edit, "Find Layer", () -> workspace.hierarchy.focusSearch());
         find.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F, MENU_MASK));
         item(edit, "Deselect (Esc)", workspace::deselect);
         return edit;

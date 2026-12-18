@@ -30,7 +30,7 @@ import rspsi.History;
 import rspsi.InterfaceCodec;
 import rspsi.Interfaces;
 import rspsi.Log;
-import rspsi.cache.CacheAssets;
+import rspsi.cache.Sprites;
 import rspsi.cache.MediaArchive;
 import rspsi.library.Asset;
 import rspsi.library.Category;
@@ -288,7 +288,7 @@ final class CacheActions {
         MediaArchive.Sprite old = group.sprites.get(sprite.id());
         if (!confirm("Replace sprite " + name + "?", "Sprite " + name + " (" + old.width + " x " + old.height + ") with "
             + file.getName() + " (" + picture.getWidth() + " x " + picture.getHeight() + "). Its colours join the group's palette ("
-            + (group.palette.length - 1) + " of " + CacheAssets.MAX_COLOURS + " used); any that do not fit are drawn with the nearest there.",
+            + (group.palette.length - 1) + " of " + Sprites.MAX_COLOURS + " used); any that do not fit are drawn with the nearest there.",
             uses(sprite), null, QUEUED, false, "Replace sprite " + name)) {
             return;
         }
@@ -358,7 +358,7 @@ final class CacheActions {
             ? "A new sprite group \"" + name + "\" in the cache's media archive, with " + file.getName() + " as " + name + ",0."
             : file.getName() + " as " + name + "," + existing.sprites.size() + ", after the group's " + existing.sprites.size()
                 + " sprites. Its colours join the group's palette (" + (existing.palette.length - 1) + " of "
-                + CacheAssets.MAX_COLOURS + " used); any that do not fit are drawn with the nearest there.";
+                + Sprites.MAX_COLOURS + " used); any that do not fit are drawn with the nearest there.";
         if (!confirm("Add " + file.getName() + "?", what, null, null, QUEUED, false, "Add sprite to " + name)) {
             return;
         }
