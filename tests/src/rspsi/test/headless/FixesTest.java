@@ -28,7 +28,13 @@ public class FixesTest {
         InterfaceCodec.decodeAll(new FileArchive(archives.read(3)).read("data"));
 
         check("get out of range is null", Interfaces.get(-1) == null && Interfaces.get(IfType.instances.length) == null);
-        check("next free ID is the first after the cache's", Interfaces.nextFreeId() == 18786);
+        int highest = -1;
+        for (int id = 0; id < IfType.instances.length; id++) {
+            if (IfType.instances[id] != null) {
+                highest = id;
+            }
+        }
+        check("next free ID is the first after the cache's", Interfaces.nextFreeId() == highest + 1);
         IfType[] before = IfType.instances;
         check("decodeAll rejects bad data", throwsOn(() -> InterfaceCodec.decodeAll(new byte[]{0, 5, 1})));
         check("...and keeps the loaded interfaces", IfType.instances == before);

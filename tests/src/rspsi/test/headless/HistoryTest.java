@@ -3,8 +3,6 @@ package rspsi.test.headless;
 import client.*;
 import rspsi.*;
 import java.io.RandomAccessFile;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.*;
 
 /** Undo/redo restores every interface exactly, for each kind of edit. */

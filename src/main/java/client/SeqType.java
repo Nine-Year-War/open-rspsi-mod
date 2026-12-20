@@ -7,6 +7,12 @@ public class SeqType {
     public static int count;
     public static SeqType[] instances;
 
+    /** Whether there is an animation with this ID (with its frames), for IDs that may be anything. */
+    public static boolean exists(int id) {
+        return (instances != null) && (id >= 0) && (id < instances.length) && (instances[id] != null)
+            && (instances[id].transformIDs != null) && (instances[id].frameCount > 0);
+    }
+
     public static void unpack(FileArchive archive) throws IOException {
         Buffer buffer = new Buffer(archive.read("seq.dat"));
         count = buffer.readU16();

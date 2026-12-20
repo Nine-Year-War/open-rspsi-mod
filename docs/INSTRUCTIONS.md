@@ -1,4 +1,4 @@
-# RSPSi 2.5.5F: instructions
+# RSPSi 2.5.6S: instructions
 
 How to set RSPSi up, and how to use it, in detail. For what changed in each version, see
 [CHANGELOG.md](CHANGELOG.md).
@@ -25,7 +25,7 @@ repository.
 
     ./gradlew build
 
-That makes `build/libs/RSPSi-2.5.5F.jar`, and `build/distributions/RSPSi-2.5.5F.zip` (and .tar)
+That makes `build/libs/RSPSi-2.5.6S.jar`, and `build/distributions/RSPSi-2.5.6S.zip` (and .tar)
 with start scripts for macOS, Linux and Windows.
 
 **What it writes**, relative to the folder it runs in:
@@ -35,7 +35,8 @@ with start scripts for macOS, Linux and Windows.
 - `Saves/`: backups, made before anything in the cache is changed, and by Tools > Backup
   Modifications;
 - the cache in `.file_store/.cache/`, only when you apply a project to it;
-- the window's layout, the tool and snapping, and recent projects, in your Java preferences.
+- the window's layout, the tool and snapping, and recent projects, in your Java preferences
+  (started with `-Drspsi.settings=<name>`, it keeps a separate set under that name instead).
 
 ## The window
 
@@ -181,8 +182,8 @@ Cmd on macOS, Ctrl elsewhere.
 | Escape | Cancel a drag, or deselect (in the Scene) |
 | Space + drag, middle button | Pan the zoomed Scene |
 | Delete, Backspace | Delete the selected layers (in the Scene or the Hierarchy) |
-| Shift+Delete | Delete the selected components, offering to renumber the interface's IDs |
-| Right-click | The component menu (Add, the clipboard, Delete), in the Scene or the Hierarchy |
+| Shift+Delete, Shift+Backspace | Delete the selected components, offering to renumber the interface's IDs |
+| Right-click (Control-click on macOS) | The component menu (Add, the clipboard, Delete), in the Scene or the Hierarchy |
 | Cmd+Z, Shift+Cmd+Z (or Ctrl+Y) | Undo, redo |
 | Cmd+X, C, V, D, A | Cut, copy, paste, duplicate, select all |
 | Cmd+S, Shift+Cmd+S | Save the project, save it as |
@@ -249,6 +250,9 @@ Move - Move an object on an interface
 
 Resize - Resize an object or container on an interface
 
+Cache Editor - Starts Scape-Editor (`scape-editor.jar`, which must be in the folder RSPSi runs
+from), to edit the cache's other data; Refresh then shows its changes
+
 Set -\>
 
 Bounds() - Sets the width/height of selected objects automatically based
@@ -290,7 +294,9 @@ of the selected object(s)
 Set Reference - Lets you browse for a reference image
 
 Set Region - Lets you change the region for the interface to be drawn
-(GameScreen, Inventory, Chatbox, Fullscreen)
+(Screen, Inventory, Chatbox, Fullscreen)
+
+Zoom -\> 1x, 2x, 3x - Scales the Scene (Cmd/Ctrl+1, 2, 3)
 
 ### Interface Menu
 
@@ -323,7 +329,7 @@ Backup Modifications to RSI File / DAT File - After every change, also write the
 
 ### Help Menu
 
-Help - The original RSPSi notes and credits
+Help - The version, credits, and where these instructions are
 
 ## Troubleshooting
 
@@ -348,15 +354,18 @@ Help - The original RSPSi notes and credits
   offline (`Game.offline`), embedded in its window, reading everything from `.file_store/.cache/`.
   Interfaces are `client.IfType`s, and the editor uses the client's names for their fields.
 - `src/main/java/rspsi/`: the editor's model.
-  - `Main` starts it. `Editor` holds the open interfaces (`Document`s: what is selected in each,
-    where it is shown, a `Region`) and the view options. `History` is undo and redo; `Settings`
-    remembers the layout, the tool and snapping.
+  - `Main` starts it, and knows its version (from `version.properties`, which the build fills
+    in from `build.gradle.kts`). `Editor` holds the open interfaces (`Document`s: what is selected in each,
+    where it is shown, a `Region`; a selected object is a `Selected`, a component and where it
+    sits as a layer) and the view options. `History` is undo and redo; `Settings`
+    remembers the layout, the tool and snapping, and recent projects.
   - `Interfaces` finds, creates and restructures interfaces; `InterfaceCodec` reads and writes the
     interface format (.dat and .rsi files, and the cache's interface archive); `IfTypeBean` is
     what the property sheet edits; `Layers` is the edits the tools, toolbar and menus share
     (nudging, deleting layers or components with renumbering, the clipboard, aligning,
     inserting); `Media` has the fonts and images;
-    `Backups` writes to the Saves folder; `Launcher` restarts the editor.
+    `Backups` writes to the Saves folder; `Log` prints messages (the Console shows them); `Launcher` restarts the editor (and starts the cache
+    editor).
   - `rspsi.scene`: where everything is drawn (`SceneLayout`, for clicking), the Scene tools
     (`Tool`) and snapping (`Snap`).
   - `rspsi.library`: the Library's index and search (`Library`, `Category`, `Asset`), what the
@@ -375,5 +384,5 @@ Help - The original RSPSi notes and credits
   `LibraryDrag`, `ModelPreview`, `SpritePreviewer`, `CacheActions` (the Library's changes to the
   cache), `ProjectPanel`, `ProjectActions`, `ProgressDialog`, `ConsolePanel`, `StatusBar`,
   `Shortcuts`, `Icons`, `OptionsDialog` and `FileChooser`. The menus' actions are in
-  `rspsi.gui.action`.
+  `rspsi.gui.action` (`FileActions`, `EditActions`, `ViewActions`, `InterfaceActions`).
 - `tests/`: the test harnesses (`./gradlew allTests`); see tests/README.md.

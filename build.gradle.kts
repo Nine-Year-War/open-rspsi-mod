@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "rspsi"
-version = "2.5.5F"
+version = "2.5.6S"
 
 java {
     toolchain {
@@ -44,6 +44,15 @@ dependencies {
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
     options.compilerArgs.addAll(listOf("-Xlint:deprecation", "-Xlint:removal"))
+}
+
+tasks.processResources {
+    // The editor shows its version (rspsi.Main.VERSION): the one above, written into its resources.
+    val version = project.version.toString()
+    inputs.property("version", version)
+    filesMatching("rspsi/version.properties") {
+        expand("version" to version)
+    }
 }
 
 tasks.jar {
@@ -126,7 +135,9 @@ abstract class RunHarnesses @Inject constructor(private val exec: ExecOperations
             }
             val lines = log.readLines()
             val pass = lines.count { it.startsWith("PASS ") }
-            val fails = lines.filter { it.startsWith("FAIL ") }
+            // An error the editor logged (and carried on from, as drawing does) fails it too.
+            val fails = lines.filter { it.startsWith("FAIL ") } +
+                lines.filter { it.startsWith("SEVERE:") }.distinct().map { "FAIL the editor logged an error: $it" }
             val seconds = (System.currentTimeMillis() - started) / 1000
             passes += pass
             val ok = (result.exitValue == 0) && fails.isEmpty() && (pass > 0)

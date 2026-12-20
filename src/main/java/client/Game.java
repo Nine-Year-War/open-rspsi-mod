@@ -22,6 +22,8 @@ public class Game extends GameShell {
 
     public static final int[][] designPartColor = {{6798, 107, 10283, 16, 4797, 7744, 5799, 4634, 33697, 22433, 2983, 54193}, {8741, 12, 64030, 43162, 7735, 8404, 1701, 38430, 24094, 10153, 56621, 4783, 1341, 16578, 35003, 25239}, {25238, 8742, 12, 64030, 43162, 7735, 8404, 1701, 38430, 24094, 10153, 56621, 4783, 1341, 16578, 35003}, {4626, 11146, 6439, 12, 4758, 10270}, {4550, 4537, 5681, 5673, 5790, 6806, 8076, 4574}};
     public static final int[] designHairColor = {9104, 10275, 7595, 3610, 7975, 8526, 918, 38802, 24466, 10145, 58654, 5027, 1457, 16565, 34991, 25486};
+    /** The animation a human stands with (the player's, before the server sends one). */
+    private static final int SEQ_HUMAN_STAND = 808;
     public static final BigInteger RSA_MODULUS = new BigInteger("155289416226645911569321156355015440315335385911346442319562661851788921872772609811330857093521742595832571073297273231884530976157112413361976766700769393835874524897478737335818439266877425806158192016627368745505551394822647535560343890363117245373099611804091561804400370227086509680392236901916581983877");
     public static final int[] levelExperience;
     public static final BigInteger RSA_EXPONENT = new BigInteger("65537");
@@ -6440,7 +6442,8 @@ public class Game extends GameShell {
             iface.modelPitch = 150;
             iface.modelYaw = (int) (Math.sin((double) loopCycle / 40D) * 256D) & 0x7ff;
 
-            if (updateDesignModel) {
+            // Built when the design changes, or again if the model cache has let it go.
+            if (updateDesignModel || (iface.getModel(IfType.MODEL_TYPE_PLAYER_DESIGN, 0) == null)) {
                 for (int part = 0; part < 7; part++) {
                     int kit = designIdentikits[part];
                     if ((kit >= 0) && !IdkType.instances[kit].validateModel()) {
@@ -6470,14 +6473,19 @@ public class Game extends GameShell {
                 }
 
                 model.createLabelReferences();
-                model.applyTransform(SeqType.instances[localPlayer.seqStandID].transformIDs[0]);
+                // Posed as the player stands; offline (as in the editor) there is no player
+                // appearance yet, so the usual human stance instead.
+                int stand = ((localPlayer != null) && (localPlayer.seqStandID >= 0)) ? localPlayer.seqStandID : SEQ_HUMAN_STAND;
+                if (SeqType.exists(stand)) {
+                    model.applyTransform(SeqType.instances[stand].transformIDs[0]);
+                }
                 model.calculateNormals(64, 850, -30, -50, -30, true);
-
-                iface.modelType = IfType.MODEL_TYPE_PLAYER_DESIGN;
-                iface.modelID = 0;
 
                 IfType.cacheModel(0, IfType.MODEL_TYPE_PLAYER_DESIGN, model);
             }
+            // Shows the model built above (kept in the model cache), every frame.
+            iface.modelType = IfType.MODEL_TYPE_PLAYER_DESIGN;
+            iface.modelID = 0;
             return;
         }
 
@@ -9014,8 +9022,8 @@ public class Game extends GameShell {
 
         Model model;
 
-        if (seqID == -1) {
-            model = iface.getModel(-1, -1, active);
+        if (!SeqType.exists(seqID) || (iface.seqFrame >= SeqType.instances[seqID].frameCount)) {
+            model = iface.getModel(-1, -1, active); // none, or one the cache does not have
         } else {
             SeqType type = SeqType.instances[seqID];
             model = iface.getModel(type.transformIDs[iface.seqFrame], type.auxiliaryTransformIDs[iface.seqFrame], active);
@@ -9605,7 +9613,7 @@ public class Game extends GameShell {
                     seqID = child.seqID;
                 }
 
-                if (seqID != -1) {
+                if (SeqType.exists(seqID)) {
                     SeqType type = SeqType.instances[seqID];
                     for (child.seqCycle += delta; child.seqCycle > type.getFrameDuration(child.seqFrame); ) {
                         child.seqCycle -= type.getFrameDuration(child.seqFrame) + 1;

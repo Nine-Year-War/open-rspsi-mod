@@ -30,7 +30,12 @@ public class ComponentProjectTest extends Harness {
 
         IfType bank = Interfaces.get(5292);
         Document doc = new Document(bank, Region.VIEWPORT);
-        int lastOwn = 8133;
+        int lastOwn = -1; // the bank's highest ID, which renumbering frees
+        for (int id : Interfaces.tree(bank)) {
+            if ((Interfaces.get(id).parentID == bank.id) && (id != bank.id)) {
+                lastOwn = Math.max(lastOwn, id);
+            }
+        }
         Layers.deleteComponents(doc, Layers.planDelete(doc, List.of(new Selected(Interfaces.get(bank.childID[1]), bank, 1, -1)), true));
         IfType trade = Interfaces.get(2851);
         Document doc2 = new Document(trade, Region.VIEWPORT);

@@ -146,7 +146,7 @@ public final class Library {
         for (Category category : Category.values()) {
             parts.add(search(category, query));
         }
-        return CompletableFuture.allOf(parts.toArray(new CompletableFuture[0])).thenApply(done -> {
+        return CompletableFuture.allOf(parts.toArray(CompletableFuture<?>[]::new)).thenApply(done -> {
             List<Asset> all = new ArrayList<>();
             parts.forEach(part -> all.addAll(part.join()));
             return all;

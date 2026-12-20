@@ -1,11 +1,13 @@
-# RSPSi 2.5.5F
+# RSPSi 2.5.6S
 
-RSPSi is an interface editor for RuneScape private servers of the 317 to 377 era. Version 2.5.5F
+RSPSi is an interface editor for RuneScape private servers of the 317 to 377 era. Version 2.5.6S
 brings Benjar's RSPSi V2 into the style of a modern game-engine editor:
 - **Workspace:** several interfaces open at once, with a Hierarchy, a Scene and an Inspector.
 - **Scene tools:** Q, W, E and R tools with snapping, and undo for everything.
 - **Library:** the whole cache, searchable, with 3D previews.
 - **Projects:** keep your work apart from the cache until you choose to apply it.
+- **Component menu:** right-click to add any kind of component, or to delete components and keep
+  the interface's IDs in order.
 
 The editor runs the game client itself, so an interface looks exactly as the game will draw it.
 
@@ -79,9 +81,11 @@ Magnifier, and it loads and saves interfaces from the cache, .dat files and .rsi
 - **Documentation:** new docs (this README, the instructions and the changelog).
 - **Next:** Phase 6 reworks the workspace layout and help, and adds prefabs.
 
-**Since 2.5.5F.**
+**2.5.6S: maintenance.**
 - **Component menu:** right-click a component to add any kind of component where you clicked, or
   to delete components and renumber the interface's IDs so they stay in order.
+- **Tests:** the test suite is part of the project, run by Gradle (`./gradlew allTests`).
+- **Maintenance:** the version shows in the window title and Help, and the docs match the code.
 
 ## Credits
 

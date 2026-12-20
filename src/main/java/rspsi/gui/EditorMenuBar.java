@@ -31,24 +31,19 @@ import rspsi.gui.action.ViewActions;
  */
 public class EditorMenuBar extends JMenuBar {
 
-    private static final String HELP_TEXT = "RSPSi [BETA]!"
+    private static final String HELP_TEXT = "RSPSi " + rspsi.Main.VERSION
+        + "\nAn interface editor for RuneScape private servers (317 to 377)."
         + "\n"
-        + "\nThis is the first release for the interface editor"
-        + "\ncreated by Benjamin Rea of Rune-Server.org."
+        + "\nCreated by Benjamin Rea (Benjar) of Rune-Server.org,"
+        + "\nand carried on by the RSPSi contributors."
         + "\n"
-        + "\nIf you need help with the program, please post on"
-        + "\nthe release thread. Hopefully somebody will help."
+        + "\nHow to use it: docs/INSTRUCTIONS.md"
+        + "\nWhat changed: docs/CHANGELOG.md"
         + "\n"
-        + "\nPlease note that this IS a beta of the editor, and"
-        + "\ntherefore not all features may work properly or some"
-        + "\nmay be missing comepletely!"
+        + "\nQ, W, E and R pick the Scene tools. Right-click a component to"
+        + "\nadd or delete components. Cmd/Ctrl+Z undoes any change."
         + "\n"
-        + "\nIf you find a bug (which nobody else hase mentioned),"
-        + "\nplease report it on the program thread - along with"
-        + "\nyour personal thoughts of it, and any suggestions"
-        + "\n that you may have."
-        + "\n"
-        + "\nThanks for using RSPSi ;)";
+        + "\nThanks for using RSPSi!";
 
     /** The platform's shortcut modifier: Command on macOS, Control elsewhere. */
     static final int MENU_MASK = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();

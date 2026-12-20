@@ -163,7 +163,6 @@ public class FileActions {
         });
     }
 
-    /** File > Exit. */
     /** File > Exit: offers to save the project first, if it has unsaved changes. */
     public void exit() {
         if (workspace.confirmCloseProject("exiting")) {

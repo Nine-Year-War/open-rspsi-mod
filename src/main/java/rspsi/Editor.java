@@ -235,24 +235,27 @@ public final class Editor {
      * covers the whole screen, so it is shown alone (with its overlay).
      */
     public static void display() {
-        workspace.clearAllInterfaces();
-        Document document = active;
-        if (document == null) {
-            displayed = List.of();
-            return;
+        // Under the lock a frame is drawn with, so no frame sees the regions half changed.
+        synchronized (Interfaces.LOCK) {
+            workspace.clearAllInterfaces();
+            Document document = active;
+            if (document == null) {
+                displayed = List.of();
+                return;
+            }
+            List<Document> others = shownWith(document);
+            for (Document other : others) {
+                put(other.region, other.root.parentID);
+            }
+            put(document.region, document.root.parentID);
+            List<Document> all = new ArrayList<>(others);
+            all.add(document);
+            displayed = List.copyOf(all);
+            if ((document.region == Region.FULLSCREEN) && (document.overlayID != -1)) {
+                workspace.viewportInterfaceID = document.overlayID;
+            }
+            workspace.updateInterfaces();
         }
-        List<Document> others = shownWith(document);
-        for (Document other : others) {
-            put(other.region, other.root.parentID);
-        }
-        put(document.region, document.root.parentID);
-        List<Document> all = new ArrayList<>(others);
-        all.add(document);
-        displayed = List.copyOf(all);
-        if ((document.region == Region.FULLSCREEN) && (document.overlayID != -1)) {
-            workspace.viewportInterfaceID = document.overlayID;
-        }
-        workspace.updateInterfaces();
     }
 
     /** The documents on the game screen now (see {@link #display}); safe to read from the game loop. */

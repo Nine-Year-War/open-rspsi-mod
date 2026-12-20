@@ -68,7 +68,7 @@ public class Workspace extends Game {
     public static final int RELATIVE = 1;
 
     /** The window title. */
-    private static final String TITLE = "RSPSi";
+    private static final String TITLE = "RSPSi " + rspsi.Main.VERSION;
     /** The panels' first sizes. */
     private static final int HIERARCHY_WIDTH = 260;
     private static final int INSPECTOR_WIDTH = 330;
@@ -515,11 +515,68 @@ public class Workspace extends Game {
     @Override
     public void draw() throws IOException {
         synchronized (Interfaces.LOCK) {
+            GameContent content = GameContent.keep();
             try {
                 drawFrame();
                 rspsi.library.GameThread.runPending(8); // the Library's reading and drawing
             } catch (RuntimeException | StackOverflowError e) {
                 reportFrameError("draw", e);
+            } finally {
+                content.putBack();
+            }
+        }
+    }
+
+    /**
+     * What the game fills in while it draws components with a content type (the friends list's
+     * names, the character design's model, a list's scroll height...), kept from before a frame
+     * and put back after it. The Scene shows the game's values, but they are never saved, and
+     * the editor (which edits under the same lock) never sees them.
+     */
+    private record GameContent(IfType[] components, String[] text, int[] color, client.Image24[] image, int[] optionType,
+                               int[] scrollableHeight, int[] modelType, int[] modelID, int[] modelPitch, int[] modelYaw) {
+
+        static GameContent keep() {
+            IfType[] all = IfType.instances;
+            int count = 0;
+            for (IfType iface : all) {
+                if ((iface != null) && (iface.contentType != 0)) {
+                    count++;
+                }
+            }
+            GameContent kept = new GameContent(new IfType[count], new String[count], new int[count], new client.Image24[count],
+                new int[count], new int[count], new int[count], new int[count], new int[count], new int[count]);
+            int i = 0;
+            for (IfType iface : all) {
+                if ((iface != null) && (iface.contentType != 0)) {
+                    kept.components[i] = iface;
+                    kept.text[i] = iface.text;
+                    kept.color[i] = iface.color;
+                    kept.image[i] = iface.image;
+                    kept.optionType[i] = iface.optionType;
+                    kept.scrollableHeight[i] = iface.scrollableHeight;
+                    kept.modelType[i] = iface.modelType;
+                    kept.modelID[i] = iface.modelID;
+                    kept.modelPitch[i] = iface.modelPitch;
+                    kept.modelYaw[i] = iface.modelYaw;
+                    i++;
+                }
+            }
+            return kept;
+        }
+
+        void putBack() {
+            for (int i = 0; i < components.length; i++) {
+                IfType iface = components[i];
+                iface.text = text[i];
+                iface.color = color[i];
+                iface.image = image[i];
+                iface.optionType = optionType[i];
+                iface.scrollableHeight = scrollableHeight[i];
+                iface.modelType = modelType[i];
+                iface.modelID = modelID[i];
+                iface.modelPitch = modelPitch[i];
+                iface.modelYaw = modelYaw[i];
             }
         }
     }
@@ -859,14 +916,16 @@ public class Workspace extends Game {
 
     /** Closes every interface region, including the editor's Fullscreen one. */
     public void clearAllInterfaces() {
-        viewportInterfaceID = -1;
-        viewportOverlayInterfaceID = -1;
-        sidebarInterfaceID = -1;
-        chatInterfaceID = -1;
-        stickyChatInterfaceID = -1;
-        fullscreenInterfaceID = -1;
-        redrawTitleBackground = true; // redraw the frame the Fullscreen region covered
-        updateInterfaces();
+        synchronized (Interfaces.LOCK) { // as a frame is drawn: none sees half of this
+            viewportInterfaceID = -1;
+            viewportOverlayInterfaceID = -1;
+            sidebarInterfaceID = -1;
+            chatInterfaceID = -1;
+            stickyChatInterfaceID = -1;
+            fullscreenInterfaceID = -1;
+            redrawTitleBackground = true; // redraw the frame the Fullscreen region covered
+            updateInterfaces();
+        }
     }
 
     /* Dialogs */

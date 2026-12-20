@@ -7,11 +7,13 @@ program, in a sandbox folder of its own, and fails the build if any check fails.
 ## Running them
 
 You need a 317 cache in `.file_store/.cache/`, as for running the editor. The tests never write to
-it: each harness gets a fresh copy.
+it: each harness gets a fresh copy. They use the game's standard interfaces, so the cache needs
+them: the bank (5292), trade (2851), skills (3917) and equipment (1644) among others. Your own edits
+to other interfaces don't matter.
 
 ```
 ./gradlew headlessTests    # the logic, without a window (about 15 seconds)
-./gradlew liveTests        # the editor itself, driven by mouse and key events (about 7 minutes)
+./gradlew liveTests        # the editor itself, driven by mouse and key events (about 8 minutes)
 ./gradlew allTests         # both
 ```
 
@@ -27,6 +29,9 @@ ok   ComponentDeleteTest           98 passed, 0 failed (1s)
 FAIL LibraryDragTest               10 passed, 2 failed (19s)
        FAIL dragging over the Hierarchy marks the row : null
 ```
+
+A harness also fails if the editor logs an error (a `SEVERE:` line) while it runs, even one the
+editor carried on from, as it does when a frame fails to draw.
 
 The full output of each run is in `build/test-runs/<name>/test.log`. The sandbox the harness ran in
 is next to it, with anything it wrote: projects, backups, exported files and screenshots.
@@ -67,6 +72,7 @@ recent projects are left alone.
 | Harness | What it checks |
 |---|---|
 | `ComponentMenuTest` | The right-click menu in the Scene and the Hierarchy (and Control-click on macOS): every Add item, the Library choosers, both deletes, Shift+Delete and Delete, the Edit menu, hidden layers and other tabs after a renumbering, Preview, and undoing everything. |
+| `InterfacesDrawTest` | Every interface in the cache, opened and drawn: no errors, the character design's model shows, and drawing changes nothing that would be saved. |
 | `SelectionChangesNothingTest` | Selecting every row of five interfaces changes nothing. |
 | `SceneSelectionTest` | Selecting in the Scene, the Hierarchy's eyes and search, moving layers, Preview. |
 | `HierarchyTest` | Dragging layers in the Hierarchy with mouse events, regions, nested tabs, Keep Shown, and keys while typing. |

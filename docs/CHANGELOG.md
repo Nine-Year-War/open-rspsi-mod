@@ -3,7 +3,9 @@
 Each version, newest first. The versions before 2.5.5F follow the development phases: Phase 1 is
 0.1.0, Phase 2 is 0.2.0, and so on. A patch version (0.2.1) is a fix-up after a phase.
 
-## Unreleased
+## 2.5.6S: maintenance
+
+The component menu, the test suite, and a maintenance pass.
 
 ### Added
 - **Component menu:** right-click a component in the Scene or a row in the Hierarchy.
@@ -21,6 +23,17 @@ Each version, newest first. The versions before 2.5.5F follow the development ph
   apart from yours (the tests use this).
 
 ### Changed
+- **Version:** 2.5.6S. The editor shows it in the window title and in Help, read from the build
+  (one place to change it: `build.gradle.kts`).
+- **Help:** rewritten for this version: what RSPSi is, its credits, and where the instructions
+  are (the original beta notes are gone).
+- **Shortcuts:** whether you are typing in a text field is now read from the key's own component
+  (the one with the keyboard), not looked up separately. Nothing changes in use.
+- **Documentation:** checked against the code. Added View > Zoom, Edit > Cache Editor and the
+  macOS Control-click; corrected the region names; every class is described in the code layout.
+- **Code:** no compiler lint warnings left (a duplicated comment, a raw type).
+- **Tests:** a test fails if the editor logs an error while it runs, and a new one draws every
+  interface in the cache.
 - **New IDs:** added, pasted and duplicated components take the IDs after the interface's
   highest when they are free, so the interface's IDs stay in order. Otherwise they take the first
   free IDs after the cache's own, as before.
@@ -28,6 +41,18 @@ Each version, newest first. The versions before 2.5.5F follow the development ph
 
 ### Fixed
 - **Reopening a project:** components deleted in the project no longer come back from the cache.
+- **The character design interface:** showing it no longer fails every frame ("Could not draw
+  the preview"). Offline there is no player stance yet, so the model stands in the usual human
+  stance. The model is also built again if the client's model cache lets it go.
+- **Game values saved into interfaces:** the game fills in some components as it draws them (the
+  friends and ignore lists' names and options, list heights, the character's model), and those
+  values used to be written into the interfaces themselves. If an interface was saved after being
+  drawn, they could go into the cache. The Scene still shows them, but they are now put back after
+  every frame, so they are never saved.
+- **Switching interfaces:** a frame drawn just as the shown interface changed could fail (and log
+  an error). Changing what is shown now waits for the frame.
+- **IDs the cache doesn't have:** a model, item, NPC or animation ID that does not exist (one typed
+  into the Inspector) now shows nothing instead of failing every frame.
 
 ## 2.5.5F: release
 

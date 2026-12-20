@@ -13,7 +13,29 @@ import rspsi.gui.Workspace;
  */
 public final class Main {
 
+    /**
+     * This version of the editor ("2.5.6S"), from the build (see version.properties), or "dev"
+     * when run from classes the build did not make.
+     */
+    public static final String VERSION = readVersion();
+
     private Main() {
+    }
+
+    private static String readVersion() {
+        try (java.io.InputStream in = Main.class.getResourceAsStream("version.properties")) {
+            if (in != null) {
+                java.util.Properties properties = new java.util.Properties();
+                properties.load(in);
+                String version = properties.getProperty("version", "");
+                if (!version.isBlank() && !version.contains("$")) {
+                    return version;
+                }
+            }
+        } catch (java.io.IOException e) {
+            // no version to show
+        }
+        return "dev";
     }
 
     public static void main(String[] args) {

@@ -425,14 +425,15 @@ public class IfType {
             return model;
         }
 
+        // An ID the cache does not have (one typed into the editor, say) shows nothing.
         if (category == MODEL_TYPE_NORMAL) {
-            model = Model.tryGet(id);
+            model = ((Model.headers != null) && (id >= 0) && (id < Model.headers.length)) ? Model.tryGet(id) : null;
         } else if (category == MODEL_TYPE_NPC) {
-            model = NPCType.get(id).getHeadModel();
+            model = ((id >= 0) && (id < NPCType.count)) ? NPCType.get(id).getHeadModel() : null;
         } else if (category == MODEL_TYPE_PLAYER) {
-            model = Game.localPlayer.getHeadModel();
+            model = (Game.localPlayer != null) ? Game.localPlayer.getHeadModel() : null;
         } else if (category == MODEL_TYPE_OBJ) {
-            model = ObjType.get(id).getInterfaceModel(50);
+            model = ((id >= 0) && (id < ObjType.count)) ? ObjType.get(id).getInterfaceModel(50) : null;
         }
 
         if (model != null) {
