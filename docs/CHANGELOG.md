@@ -3,6 +3,32 @@
 Each version, newest first. The versions before 2.5.5F follow the development phases: Phase 1 is
 0.1.0, Phase 2 is 0.2.0, and so on. A patch version (0.2.1) is a fix-up after a phase.
 
+## Unreleased
+
+### Added
+- **Component menu:** right-click a component in the Scene or a row in the Hierarchy.
+  - **Add:** a Container, Box, Text, Sprite, Model, Inventory, Item List or Tooltip, or an
+    existing interface as a layer. It goes where you clicked. Sprites, models, items and NPC chat
+    heads are chosen in a searchable list from the Library.
+  - **Delete Component (Shift+Delete):** deletes components from the interface, not only their
+    layers, and offers to renumber the interface's later components so its IDs stay in order.
+    Layers, hover delegates and inventory scripts follow the moved IDs. One undo step.
+  - **Also:** cut, copy, paste, duplicate, and Delete Layer Only.
+- **Tests:** the test harnesses are now part of the project, in `tests/`, organised as headless
+  and live tests. Gradle runs them (`headlessTests`, `liveTests`, `allTests`), each in a sandbox
+  with a copy of the cache. See tests/README.md.
+- **Separate settings:** started with `-Drspsi.settings=<name>`, the editor keeps its settings
+  apart from yours (the tests use this).
+
+### Changed
+- **New IDs:** added, pasted and duplicated components take the IDs after the interface's
+  highest when they are free, so the interface's IDs stay in order. Otherwise they take the first
+  free IDs after the cache's own, as before.
+- **Edit menu:** Delete is now named Delete Layer.
+
+### Fixed
+- **Reopening a project:** components deleted in the project no longer come back from the cache.
+
 ## 2.5.5F: release
 
 A tidy-up for publishing. Nothing in how the editor behaves changed.

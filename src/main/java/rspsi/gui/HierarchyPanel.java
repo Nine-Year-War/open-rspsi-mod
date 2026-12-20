@@ -581,6 +581,11 @@ public class HierarchyPanel extends JPanel {
 
     private void pressed(MouseEvent event) {
         endDrag();
+        if (event.isPopupTrigger() || SwingUtilities.isRightMouseButton(event)) {
+            showMenu(event);
+            event.consume();
+            return;
+        }
         if (!SwingUtilities.isLeftMouseButton(event)) {
             return;
         }
@@ -596,6 +601,26 @@ public class HierarchyPanel extends JPanel {
             tree.requestFocusInWindow();
             event.consume(); // keep the selection, in case this starts a drag
         }
+    }
+
+    /**
+     * A right-click on a row: selects it, unless it is selected already, and opens the component
+     * menu (see {@link ComponentMenu}), adding inside a container's row or after a layer's.
+     */
+    private void showMenu(MouseEvent event) {
+        TreePath path = tree.getPathForLocation(event.getX(), event.getY());
+        if ((path == null) || !(((DefaultMutableTreeNode) path.getLastPathComponent()).getUserObject() instanceof Node node)
+            || node.isMissing()) {
+            return;
+        }
+        tree.requestFocusInWindow();
+        if (!tree.isPathSelected(path)) {
+            tree.setSelectionPath(path);
+        }
+        LibraryTarget target = libraryTargetAt(event.getPoint());
+        ComponentMenu.Place place = (target == null) ? null : new ComponentMenu.Place(target.document(), target.container(),
+            target.containerLayer(), target.index(), target.x(), target.y(), target.into());
+        ComponentMenu.show(workspace, tree, event.getX(), event.getY(), place);
     }
 
     private void dragged(MouseEvent event) {

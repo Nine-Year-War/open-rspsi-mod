@@ -48,6 +48,8 @@ with start scripts for macOS, Linux and Windows.
     container's row to move them into it (they keep their place on screen). Escape cancels.
   * The **search box** (Cmd/Ctrl+F) finds layers by ID, type, text or image name; Enter finds
     the next one.
+  * **Right-click** a row for the component menu (see below). Add puts the new component inside
+    a container's row, or after a layer's row at the same position.
 * **Scene** (middle): the game screen showing the active interface, with a tab per open
   interface above it (close with the x or Cmd/Ctrl+W; "*" marks unsaved changes). Right-click
   a tab for **Keep Shown**, which leaves that interface on screen in its region while you edit
@@ -58,6 +60,25 @@ with start scripts for macOS, Linux and Windows.
     **Shift- or Cmd/Ctrl-click** adds or removes; **Alt-click** cycles through everything
     stacked under the mouse; **drag** draws a box that selects what is wholly inside it.
   * **Escape** deselects. The selection's container is outlined dimly.
+  * **Right-click** selects what is under the mouse (unless it is already selected) and opens
+    the **component menu**:
+    * **Add**: a new Container, Box, Text, Sprite (chosen from the Library, or empty), Model (a
+      model, an item or an NPC's chat head chosen from the Library, the player's character, or
+      empty), Inventory, Item List or Tooltip, or an Existing Interface as a layer. It goes into
+      the innermost container under the mouse, at the mouse, and is selected. New components
+      take the ID after the interface's highest when it is free, so the interface's IDs stay in
+      order; otherwise the first free ID after the cache's own.
+    * **Cut, Copy, Paste, Duplicate**, as in the Edit menu.
+    * **Delete Component...** deletes the selected components, and everything inside them, from
+      the interface. It offers to **renumber**: the interface's later components move down into
+      the freed IDs, in order, as if the deleted ones had never been there. Everything that
+      refers to a moved component follows it (containers' layers, hover delegates, and client
+      scripts that count items in an inventory). The dialog lists the moves: server code that
+      uses those IDs must be changed to match. **Delete, Keep IDs** deletes without moving
+      anything. A component another interface also shows is not deleted; only its layer goes.
+      One undo step either way.
+    * **Delete Layer Only** takes the layers out of their containers and keeps the components
+      (the Delete key).
   * **Tools**, as in Unity (keys work in the Scene and the Hierarchy):
     * **Q Select**: select only.
     * **W Move**: drag the selection (or anything, which selects it) to move it; drag the red
@@ -160,6 +181,8 @@ Cmd on macOS, Ctrl elsewhere.
 | Escape | Cancel a drag, or deselect (in the Scene) |
 | Space + drag, middle button | Pan the zoomed Scene |
 | Delete, Backspace | Delete the selected layers (in the Scene or the Hierarchy) |
+| Shift+Delete | Delete the selected components, offering to renumber the interface's IDs |
+| Right-click | The component menu (Add, the clipboard, Delete), in the Scene or the Hierarchy |
 | Cmd+Z, Shift+Cmd+Z (or Ctrl+Y) | Undo, redo |
 | Cmd+X, C, V, D, A | Cut, copy, paste, duplicate, select all |
 | Cmd+S, Shift+Cmd+S | Save the project, save it as |
@@ -213,8 +236,12 @@ interface, with new IDs
 
 Duplicate (Cmd/Ctrl+D) - Copies the selected layers in place, with new IDs
 
-Delete (Delete or Backspace, in the Scene or Hierarchy) - Takes the selected layers out of their
-containers
+Delete Layer (Delete or Backspace, in the Scene or Hierarchy) - Takes the selected layers out of
+their containers; the components stay
+
+Delete Component... (Shift+Delete) - Deletes the selected components and everything inside them,
+and offers to renumber the interface's later components so its IDs stay in order (see the
+component menu, above)
 
 Select All (Cmd/Ctrl+A) - Selects every layer of the container the selection is in
 
@@ -327,7 +354,8 @@ Help - The original RSPSi notes and credits
   - `Interfaces` finds, creates and restructures interfaces; `InterfaceCodec` reads and writes the
     interface format (.dat and .rsi files, and the cache's interface archive); `IfTypeBean` is
     what the property sheet edits; `Layers` is the edits the tools, toolbar and menus share
-    (nudging, deleting, the clipboard, aligning, inserting); `Media` has the fonts and images;
+    (nudging, deleting layers or components with renumbering, the clipboard, aligning,
+    inserting); `Media` has the fonts and images;
     `Backups` writes to the Saves folder; `Launcher` restarts the editor.
   - `rspsi.scene`: where everything is drawn (`SceneLayout`, for clicking), the Scene tools
     (`Tool`) and snapping (`Snap`).
@@ -342,8 +370,10 @@ Help - The original RSPSi notes and credits
 - `src/main/java/rspsi/gui/`: the window. `Workspace` (the window, and the game client whose
   screen is the Scene), `EditorMenuBar`, `EditorToolBar`, `DocumentTabs`, `HierarchyPanel`,
   `PropertyPanel` and `ScriptEditor` (the Inspector's tabs), `AssetInspector` (the Inspector for a
-  Library asset), `SceneMouse` and `Gizmo` (the Scene's mouse and tool handles), `LibraryPanel`,
+  Library asset), `SceneMouse` and `Gizmo` (the Scene's mouse and tool handles), `ComponentMenu`
+  (the right-click menu) and `AssetChooser` (its Library picker), `LibraryPanel`,
   `LibraryDrag`, `ModelPreview`, `SpritePreviewer`, `CacheActions` (the Library's changes to the
   cache), `ProjectPanel`, `ProjectActions`, `ProgressDialog`, `ConsolePanel`, `StatusBar`,
   `Shortcuts`, `Icons`, `OptionsDialog` and `FileChooser`. The menus' actions are in
   `rspsi.gui.action`.
+- `tests/`: the test harnesses (`./gradlew allTests`); see tests/README.md.

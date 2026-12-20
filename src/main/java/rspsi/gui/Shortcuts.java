@@ -82,7 +82,7 @@ public final class Shortcuts implements KeyEventDispatcher {
         }
 
         boolean shift = (event.getModifiersEx() & InputEvent.SHIFT_DOWN_MASK) != 0;
-        boolean typing = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner() instanceof JTextComponent;
+        boolean typing = event.getComponent() instanceof JTextComponent; // the key's component: the one with the keyboard
         int key = event.getKeyCode();
         if ((typing && ((key == KeyEvent.VK_Z) || (key == KeyEvent.VK_Y))) || workspace.sceneMouse.isDragging()) {
             return true; // not the interface's undo while typing (nor Edit > Undo's shortcut), nor mid-drag
@@ -158,7 +158,11 @@ public final class Shortcuts implements KeyEventDispatcher {
         }
         switch (key) {
             case KeyEvent.VK_DELETE, KeyEvent.VK_BACK_SPACE -> {
-                workspace.menuBar.editActions.delete();
+                if (shift) {
+                    workspace.menuBar.editActions.deleteComponents();
+                } else {
+                    workspace.menuBar.editActions.delete();
+                }
                 return true;
             }
             default -> {

@@ -182,7 +182,8 @@ public class EditorMenuBar extends JMenuBar {
         shortcut(pasteItem, KeyEvent.VK_V);
         shortcut(item(edit, "Duplicate", editActions::duplicateLayers), KeyEvent.VK_D);
         // No accelerator: Delete must not reach the layers while typing or in the Inspector.
-        item(edit, "Delete  (Delete / Backspace)", editActions::delete);
+        item(edit, "Delete Layer  (Delete / Backspace)", editActions::delete);
+        item(edit, "Delete Component...  (Shift+Delete)", editActions::deleteComponents);
         shortcut(item(edit, "Select All", editActions::selectAll), KeyEvent.VK_A);
         edit.addSeparator();
 

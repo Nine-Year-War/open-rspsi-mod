@@ -119,6 +119,124 @@ public final class Interfaces {
         }
     }
 
+    /* An interface's IDs */
+
+    /** A top interface and every component inside it (each once), in the order they are reached. */
+    public static Set<Integer> tree(IfType root) {
+        Set<Integer> tree = new java.util.LinkedHashSet<>();
+        collectTree(root, tree);
+        return tree;
+    }
+
+    /**
+     * The ID a new component of an interface should have: the one after the interface's highest,
+     * so its IDs stay in order, if that is free; otherwise the first free one after the cache's
+     * own. -1 if none is free.
+     */
+    public static int nextIdFor(IfType top) {
+        List<Integer> ids = nextIdsFor(top, 1);
+        return ids.isEmpty() ? -1 : ids.get(0);
+    }
+
+    /**
+     * IDs for {@code count} new components of an interface: those after its highest, if they are
+     * all free, so its IDs stay in order; otherwise the first free ones after the cache's own
+     * (fewer if not enough are free).
+     */
+    public static List<Integer> nextIdsFor(IfType top, int count) {
+        int highest = -1;
+        if (top != null) {
+            for (int id : tree(top)) {
+                IfType iface = get(id);
+                if ((iface != null) && ((iface.parentID == top.id) || (id == top.id))) {
+                    highest = Math.max(highest, id);
+                }
+            }
+        }
+        if (highest >= 0) {
+            List<Integer> after = new ArrayList<>();
+            for (int id = highest + 1; (after.size() < count) && isId(id) && (IfType.instances[id] == null); id++) {
+                after.add(id);
+            }
+            if (after.size() == count) {
+                return after;
+            }
+        }
+        return freeIds(count);
+    }
+
+    /**
+     * Points every reference to an interface at its new ID, in every interface: containers' layers,
+     * hover delegates, and scripts that name an interface (counting the items in an inventory).
+     */
+    public static void renumberReferences(java.util.Map<Integer, Integer> moved) {
+        for (IfType iface : IfType.instances) {
+            if (iface == null) {
+                continue;
+            }
+            if (iface.childID != null) {
+                for (int i = 0; i < iface.childID.length; i++) {
+                    iface.childID[i] = moved.getOrDefault(iface.childID[i], iface.childID[i]);
+                }
+            }
+            iface.delegateHover = moved.getOrDefault(iface.delegateHover, iface.delegateHover);
+            if (iface.scripts != null) {
+                for (int[] script : iface.scripts) {
+                    renumberScript(script, moved);
+                }
+            }
+        }
+    }
+
+    /** Whether an interface refers to any of these IDs (as a layer, a hover delegate, or in a script). */
+    public static boolean refersTo(IfType iface, Set<Integer> ids) {
+        if (iface.childID != null) {
+            for (int child : iface.childID) {
+                if (ids.contains(child)) {
+                    return true;
+                }
+            }
+        }
+        if (ids.contains(iface.delegateHover)) {
+            return true;
+        }
+        if (iface.scripts != null) {
+            for (int[] script : iface.scripts) {
+                boolean[] found = {false};
+                forEachScriptInterface(script, (pc, id) -> found[0] |= ids.contains(id));
+                if (found[0]) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** How many operands each client script opcode takes (see the client's script interpreter). */
+    private static final int[] SCRIPT_OPERANDS = {0, 1, 1, 1, 2, 1, 1, 1, 0, 0, 2, 0, 0, 2, 1, 0, 0, 0, 0, 0, 1};
+
+    /** Calls back for each interface ID a script names: the inventory of opcodes 4 and 10. */
+    private static void forEachScriptInterface(int[] script, java.util.function.BiConsumer<Integer, Integer> action) {
+        if (script == null) {
+            return;
+        }
+        int pc = 0;
+        while (pc < script.length) {
+            int op = script[pc++];
+            if ((op <= 0) || (op >= SCRIPT_OPERANDS.length)) {
+                return;
+            }
+            if (((op == 4) || (op == 10)) && (pc < script.length)) {
+                action.accept(pc, script[pc]);
+            }
+            pc += SCRIPT_OPERANDS[op];
+        }
+    }
+
+    private static void renumberScript(int[] script, java.util.Map<Integer, Integer> moved) {
+        forEachScriptInterface(script, (pc, id) -> script[pc] = moved.getOrDefault(id, id));
+    }
+
     /** The first {@code count} unused IDs after the cache's own interfaces (fewer if not enough are free). */
     public static List<Integer> freeIds(int count) {
         List<Integer> free = new ArrayList<>();

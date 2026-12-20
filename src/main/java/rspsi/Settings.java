@@ -8,12 +8,24 @@ import rspsi.scene.Tool;
 /**
  * Remembered between runs (in the user's Java preferences): the window's size and place, the
  * panels' sizes, the zoom, and the Scene tool and snapping.
+ *
+ * <p>Started with {@code -Drspsi.settings=name}, the editor keeps them apart, under that name, and
+ * leaves the user's own alone. The test harnesses (tests/) run that way.
  */
 public final class Settings {
 
-    private static final Preferences PREFERENCES = Preferences.userNodeForPackage(Settings.class);
+    /** The system property naming a separate set of settings. */
+    public static final String SEPARATE_PROPERTY = "rspsi.settings";
+
+    private static final Preferences PREFERENCES = node();
 
     private Settings() {
+    }
+
+    /** The user's settings, or a separate set if {@link #SEPARATE_PROPERTY} names one. */
+    private static Preferences node() {
+        String name = System.getProperty(SEPARATE_PROPERTY, "").replaceAll("[^A-Za-z0-9_-]", "");
+        return name.isEmpty() ? Preferences.userNodeForPackage(Settings.class) : Preferences.userRoot().node("rspsi-" + name);
     }
 
     /** The window's last bounds, or null the first time. */

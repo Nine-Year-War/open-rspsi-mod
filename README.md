@@ -20,6 +20,7 @@ The editor runs the game client itself, so an interface looks exactly as the gam
 **[docs/INSTRUCTIONS.md](docs/INSTRUCTIONS.md)** explains everything in detail: the window, the
 tools, the Library, Projects, every menu and shortcut, and the code layout.
 **[docs/CHANGELOG.md](docs/CHANGELOG.md)** lists every change, version by version.
+**[tests/README.md](tests/README.md)** explains the tests (`./gradlew allTests`).
 
 ## Versions
 
@@ -77,6 +78,10 @@ Magnifier, and it loads and saves interfaces from the cache, .dat files and .rsi
 - **Tidy-up:** names and packages made consistent, unused code removed, no change in behaviour.
 - **Documentation:** new docs (this README, the instructions and the changelog).
 - **Next:** Phase 6 reworks the workspace layout and help, and adds prefabs.
+
+**Since 2.5.5F.**
+- **Component menu:** right-click a component to add any kind of component where you clicked, or
+  to delete components and renumber the interface's IDs so they stay in order.
 
 ## Credits
 

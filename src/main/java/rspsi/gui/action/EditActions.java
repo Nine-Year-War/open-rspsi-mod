@@ -11,6 +11,7 @@ import javax.swing.JColorChooser;
 import javax.swing.JOptionPane;
 
 import client.IfType;
+import rspsi.Document;
 import rspsi.Editor;
 import rspsi.History;
 import rspsi.IfTypeBean;
@@ -22,7 +23,8 @@ import rspsi.Selected;
 import rspsi.gui.Workspace;
 
 /**
- * The Edit menu: the clipboard (cut, copy, paste, duplicate), delete and select all; moving,
+ * The Edit menu: the clipboard (cut, copy, paste, duplicate), delete (a layer, or a component
+ * with the interface's IDs put back in order) and select all; moving,
  * resizing and restyling the selected objects; and reordering and duplicating layers. Also the
  * arrow keys' nudging, and the Interface menu's Align and Distribute, which share their edits
  * (see {@link rspsi.Layers}).
@@ -141,6 +143,104 @@ public class EditActions {
         if ((Editor.active() != null) && Layers.delete(Editor.selection())) {
             workspace.edited(List.of());
         }
+    }
+
+    /**
+     * Edit > Delete Component: deletes the selected components, and everything inside them, from
+     * the interface (not only their layers, as Delete does). It offers to put the interface's
+     * IDs back in order, as if the deleted components had never been there: the later ones move
+     * down, and everything that refers to them follows.
+     */
+    public void deleteComponents() {
+        Document document = Editor.active();
+        if (document == null) {
+            return;
+        }
+        Layers.Deletion plan = Layers.planDelete(document, Editor.selection(), true);
+        if (plan.isEmpty()) {
+            workspace.showMessage("Select the components to delete (not the interface itself).");
+            return;
+        }
+        if (plan.removed().isEmpty()) {
+            if (workspace.confirm("The selected layers show components of another interface, which stay there."
+                + "\nTake the layers out of this interface?", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
+                delete();
+            }
+            return;
+        }
+
+        StringBuilder message = new StringBuilder();
+        message.append(describeRemoved(plan));
+        boolean renumbers = !plan.moved().isEmpty();
+        if (renumbers) {
+            message.append("\n\nTo keep interface ").append(plan.top().id).append("'s IDs in order, the components after ")
+                .append(plan.removed().size() == 1 ? "it" : "them").append(" move down:\n");
+            List<String> ranges = ranges(plan.moved());
+            for (int i = 0; i < Math.min(ranges.size(), 8); i++) {
+                message.append("    ").append(ranges.get(i)).append('\n');
+            }
+            if (ranges.size() > 8) {
+                message.append("    and ").append(ranges.size() - 8).append(" more\n");
+            }
+            message.append("\nServer code that uses the moved IDs (to set text, items or models,"
+                + "\nor to handle clicks) must be changed to match.");
+        }
+        Object[] options = renumbers ? new Object[]{"Delete and Renumber", "Delete, Keep IDs", "Cancel"}
+            : new Object[]{"Delete", "Cancel"};
+        int choice = JOptionPane.showOptionDialog(workspace, message.toString(), "Delete Component",
+            JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[0]);
+        if ((choice < 0) || (choice == (options.length - 1))) {
+            return;
+        }
+        Layers.Deletion chosen = (renumbers && (choice == 1)) ? Layers.planDelete(document, Editor.selection(), false) : plan;
+        Layers.deleteComponents(document, chosen);
+        workspace.edited(List.of());
+    }
+
+    /** "Delete text 1236 and the 2 components inside it?" */
+    private static String describeRemoved(Layers.Deletion plan) {
+        List<Selected> own = plan.layers().stream().filter(layer -> plan.removed().contains(layer.component().id)).toList();
+        int shared = plan.layers().size() - own.size();
+        int inside = plan.removed().size() - own.size();
+        String what;
+        if (own.size() == 1) {
+            IfType component = own.get(0).component();
+            what = IfTypeBean.typeName(component.type).toLowerCase(java.util.Locale.ROOT) + " " + component.id;
+        } else {
+            what = own.size() + " components";
+        }
+        StringBuilder text = new StringBuilder("Delete ").append(what);
+        if (inside > 0) {
+            text.append(" and the ").append(inside).append((inside == 1) ? " component" : " components")
+                .append(" inside ").append((own.size() == 1) ? "it" : "them");
+        }
+        text.append('?');
+        if (shared > 0) {
+            text.append("\n(").append(shared).append((shared == 1) ? " layer shows" : " layers show")
+                .append(" another interface's component: only the layer is taken out.)");
+        }
+        return text.toString();
+    }
+
+    /** Moves as ranges: "1237-1250 become 1236-1249", "1260 becomes 1258". */
+    private static List<String> ranges(java.util.Map<Integer, Integer> moved) {
+        List<Integer> from = new ArrayList<>(moved.keySet());
+        Collections.sort(from);
+        List<String> ranges = new ArrayList<>();
+        int i = 0;
+        while (i < from.size()) {
+            int j = i;
+            while (((j + 1) < from.size()) && (from.get(j + 1) == (from.get(j) + 1))
+                && (moved.get(from.get(j + 1)) == (moved.get(from.get(j)) + 1))) {
+                j++;
+            }
+            int a = from.get(i);
+            int b = from.get(j);
+            ranges.add((a == b) ? a + " becomes " + moved.get(a)
+                : a + "-" + b + " become " + moved.get(a) + "-" + moved.get(b));
+            i = j + 1;
+        }
+        return ranges;
     }
 
     /** Edit > Select All: every layer of the container the selection is in. */

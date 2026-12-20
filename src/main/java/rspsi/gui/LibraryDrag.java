@@ -230,7 +230,7 @@ final class LibraryDrag extends MouseAdapter {
 
             @Override
             public void apply(Asset asset) {
-                insert(asset, document, container, containerLayer, container.childID.length, x, y);
+                insert(workspace, asset, document, container, containerLayer, container.childID.length, x, y);
             }
         };
     }
@@ -257,7 +257,7 @@ final class LibraryDrag extends MouseAdapter {
                 IfType container = target.container();
                 int x = target.into() ? (container.width - size.width) / 2 : target.x();
                 int y = target.into() ? (container.height - size.height) / 2 : target.y();
-                insert(asset, target.document(), container, target.containerLayer(), target.index(), x, y);
+                insert(workspace, asset, target.document(), container, target.containerLayer(), target.index(), x, y);
             }
         };
     }
@@ -331,7 +331,7 @@ final class LibraryDrag extends MouseAdapter {
     /* What a drop does */
 
     /** The size of the component an asset would become. */
-    private static java.awt.Dimension size(Asset asset) {
+    static java.awt.Dimension size(Asset asset) {
         if (asset.category() == Category.SPRITES) {
             MediaArchive.Group group = Library.group(asset);
             if ((group != null) && (asset.id() < group.sprites.size())) {
@@ -346,12 +346,12 @@ final class LibraryDrag extends MouseAdapter {
         return new java.awt.Dimension(MODEL_SIZE, MODEL_SIZE);
     }
 
-    private static int scroll(IfType container) {
+    static int scroll(IfType container) {
         return Math.max(0, Math.min(container.scrollPosition, container.scrollableHeight - container.height));
     }
 
     /** Inserts an asset into a container as a new (or, for an interface, existing) layer, and selects it. */
-    private void insert(Asset asset, Document document, IfType container, int containerLayer, int index, int x, int y) {
+    static void insert(Workspace workspace, Asset asset, Document document, IfType container, int containerLayer, int index, int x, int y) {
         if (Editor.active() != document) {
             Editor.activate(document);
         }
@@ -372,7 +372,7 @@ final class LibraryDrag extends MouseAdapter {
                 }
                 String name = group.name;
                 int sprite = asset.id();
-                done(Layers.insertNew(document, container, containerLayer, index, IfType.TYPE_IMAGE, x, y,
+                done(workspace, Layers.insertNew(document, container, containerLayer, index, IfType.TYPE_IMAGE, x, y,
                     "Insert sprite " + name + "," + sprite, made -> {
                         IfTypeBean bean = new IfTypeBean(made);
                         bean.setImageName(name);
@@ -381,7 +381,7 @@ final class LibraryDrag extends MouseAdapter {
                     }));
             }
             case MODELS, ITEMS, NPCS -> modelView(asset).thenAccept(view -> SwingUtilities.invokeLater(() ->
-                done(Layers.insertNew(document, container, containerLayer, index, IfType.TYPE_MODEL, x, y,
+                done(workspace, Layers.insertNew(document, container, containerLayer, index, IfType.TYPE_MODEL, x, y,
                     "Insert " + asset.title(), made -> {
                         made.width = MODEL_SIZE;
                         made.height = MODEL_SIZE;
@@ -396,7 +396,7 @@ final class LibraryDrag extends MouseAdapter {
         }
     }
 
-    private void done(Selected added) {
+    static void done(Workspace workspace, Selected added) {
         if (added == null) {
             workspace.showMessage("There is no free interface ID left.");
         } else {

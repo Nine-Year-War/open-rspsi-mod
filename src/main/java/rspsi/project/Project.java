@@ -391,11 +391,22 @@ public final class Project {
 
     /**
      * Puts a read project's interfaces in place, over the cache's (which the caller has restored
-     * with {@link Baseline#restoreAll}), and deletes those it had deleted.
+     * with {@link Baseline#restoreAll}), and deletes those it had deleted. The cache's components of
+     * each interface go first, so components deleted in the project (and IDs freed by putting an
+     * interface's IDs back in order) do not come back from the cache.
      */
     public void install() {
         synchronized (Interfaces.LOCK) {
             if (interfaceData != null) {
+                for (int top : interfaces) {
+                    if (!deletedOnOpen.contains(top)) {
+                        for (int id : Interfaces.deletable(top)) {
+                            if (id != top) {
+                                IfType.instances[id] = null;
+                            }
+                        }
+                    }
+                }
                 InterfaceCodec.importFile(interfaceData);
             }
             for (int top : deletedOnOpen) {

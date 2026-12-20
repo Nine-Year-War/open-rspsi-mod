@@ -14,7 +14,8 @@ import rspsi.scene.SceneLayout;
 
 /**
  * Edits to the selected layers that the Scene tools, the toolbar and the Edit menu share:
- * nudging, deleting, the clipboard (cut, copy, paste, duplicate), aligning and distributing.
+ * nudging, deleting (layers, or components with their IDs put back in order), the clipboard (cut,
+ * copy, paste, duplicate), inserting, aligning and distributing.
  * Each is one undoable step, and those that change what exists return the new selection.
  */
 public final class Layers {
@@ -120,6 +121,165 @@ public final class Layers {
         }
     }
 
+    /* Deleting components */
+
+    /**
+     * What deleting the selected layers' components would do: the components removed (each layer
+     * and everything inside it, except what other layers still use), and, if the interface's IDs
+     * are put back in order, each remaining component's ID to its new one.
+     */
+    public record Deletion(IfType top, List<Selected> layers, List<Integer> removed, Map<Integer, Integer> moved) {
+
+        public boolean isEmpty() {
+            return layers.isEmpty();
+        }
+    }
+
+    /** The top interface a document's components belong to (the document's own if it is one). */
+    public static IfType topOf(Document document) {
+        IfType top = Interfaces.get(document.root.parentID);
+        return ((top != null) && (top.type == IfType.TYPE_PARENT)) ? top : document.root;
+    }
+
+    /**
+     * Works out a deletion of the selected layers' components (see {@link Deletion}), changing
+     * nothing. With {@code renumber}, the interface's remaining components move down into the
+     * lowest of its IDs, in order, as if the deleted ones had never been there; the interface's own
+     * ID never changes, and no component takes an ID outside the interface's.
+     */
+    public static Deletion planDelete(Document document, List<Selected> selection, boolean renumber) {
+        List<Selected> layers = movable(selection);
+        IfType top = topOf(document);
+        if (layers.isEmpty()) {
+            return new Deletion(top, layers, List.of(), Map.of());
+        }
+        synchronized (Interfaces.LOCK) {
+            // The components inside the deleted layers that belong to this interface.
+            Set<Integer> removed = new LinkedHashSet<>();
+            for (Selected selected : layers) {
+                for (int id : Interfaces.tree(selected.component())) {
+                    IfType iface = Interfaces.get(id);
+                    if ((iface != null) && (id != top.id) && (iface.parentID == top.id)) {
+                        removed.add(id);
+                    }
+                }
+            }
+            // Keep those another layer still uses (and what is inside them), until nothing changes.
+            boolean changed = true;
+            while (changed) {
+                changed = false;
+                for (IfType other : IfType.instances) {
+                    if ((other == null) || removed.contains(other.id) || (other.type != IfType.TYPE_PARENT) || (other.childID == null)) {
+                        continue;
+                    }
+                    for (int layer = 0; layer < other.childID.length; layer++) {
+                        int child = other.childID[layer];
+                        if (removed.contains(child) && !isDeletedLayer(layers, other, layer)) {
+                            removed.removeAll(Interfaces.tree(Interfaces.get(child)));
+                            changed = true;
+                        }
+                    }
+                }
+            }
+
+            Map<Integer, Integer> moved = new LinkedHashMap<>();
+            if (renumber && !removed.isEmpty()) {
+                List<Integer> slots = new ArrayList<>();
+                for (int id : Interfaces.tree(top)) {
+                    IfType iface = Interfaces.get(id);
+                    if ((iface != null) && (id != top.id) && (iface.parentID == top.id)) {
+                        slots.add(id);
+                    }
+                }
+                slots.sort(null);
+                List<Integer> remaining = new ArrayList<>(slots);
+                remaining.removeAll(removed);
+                for (int i = 0; i < remaining.size(); i++) {
+                    if (!remaining.get(i).equals(slots.get(i))) {
+                        moved.put(remaining.get(i), slots.get(i));
+                    }
+                }
+            }
+            return new Deletion(top, layers, List.copyOf(removed), moved);
+        }
+    }
+
+    private static boolean isDeletedLayer(List<Selected> layers, IfType container, int layer) {
+        for (Selected selected : layers) {
+            if ((selected.parent() == container) && (selected.layer() == layer)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Deletes components as planned by {@link #planDelete}: takes the layers out of their
+     * containers, removes the components, and renumbers the rest, pointing everything that refers
+     * to them (in any interface) at their new IDs. One undoable step.
+     */
+    public static void deleteComponents(Document document, Deletion deletion) {
+        if (deletion.isEmpty()) {
+            return;
+        }
+        Set<Integer> changing = new LinkedHashSet<>(deletion.removed());
+        changing.addAll(deletion.moved().keySet());
+        changing.addAll(deletion.moved().values());
+        Set<Integer> ids = new LinkedHashSet<>(changing);
+        ids.addAll(parentIds(deletion.layers()));
+        synchronized (Interfaces.LOCK) {
+            for (IfType iface : IfType.instances) {
+                if ((iface != null) && Interfaces.refersTo(iface, changing)) {
+                    ids.add(iface.id);
+                }
+            }
+        }
+        // Documents are re-pointed by ID after an edit (see Editor#resync), and a deleted
+        // component's ID may now be another's: close the tabs of deleted components, and let go of
+        // selections that hold one.
+        Set<IfType> gone = new java.util.HashSet<>();
+        for (int id : deletion.removed()) {
+            gone.add(Interfaces.get(id));
+        }
+        for (Document open : List.copyOf(Editor.documents())) {
+            if (gone.contains(open.root)) {
+                Editor.close(open);
+            } else if (open.selection.stream().anyMatch(selected -> gone.contains(selected.component()))) {
+                open.selection = List.of(Selected.whole(open.root));
+            }
+        }
+        int count = deletion.removed().size();
+        String name = (count == 1) ? "Delete component " + deletion.removed().get(0) : "Delete " + count + " components";
+        History.record(name, ids, () -> {
+            removeAll(deletion.layers());
+            synchronized (Interfaces.LOCK) {
+                for (int id : deletion.removed()) {
+                    IfType.instances[id] = null;
+                }
+                Map<Integer, IfType> moving = new LinkedHashMap<>();
+                for (int from : deletion.moved().keySet()) {
+                    moving.put(from, IfType.instances[from]);
+                    IfType.instances[from] = null;
+                }
+                moving.forEach((from, iface) -> {
+                    int to = deletion.moved().get(from);
+                    iface.id = to;
+                    IfType.instances[to] = iface;
+                });
+                Interfaces.renumberReferences(deletion.moved());
+            }
+        });
+        for (Document open : Editor.documents()) {
+            Set<Integer> hidden = new LinkedHashSet<>();
+            for (int id : open.hidden) {
+                if (!deletion.removed().contains(id)) {
+                    hidden.add(deletion.moved().getOrDefault(id, id));
+                }
+            }
+            open.hidden = Set.copyOf(hidden);
+        }
+    }
+
     /* The clipboard */
 
     /** Whether there is anything to paste. */
@@ -189,7 +349,7 @@ public final class Layers {
             return List.of();
         }
 
-        List<Map<Integer, Integer>> renumbering = renumber(clips);
+        List<Map<Integer, Integer>> renumbering = renumber(clips, topOf(document));
         if (renumbering == null) {
             return null;
         }
@@ -232,7 +392,7 @@ public final class Layers {
             clips.add(clip(selected.component(), selected.parent().childX[selected.layer()],
                 selected.parent().childY[selected.layer()]));
         }
-        List<Map<Integer, Integer>> renumbering = renumber(clips);
+        List<Map<Integer, Integer>> renumbering = renumber(clips, topOf(document));
         if (renumbering == null) {
             return null;
         }
@@ -275,10 +435,13 @@ public final class Layers {
         return duplicates;
     }
 
-    /** New IDs for every interface in the clips (old ID to new, per clip), or null if too few are free. */
-    private static List<Map<Integer, Integer>> renumber(List<Clip> clips) {
+    /**
+     * New IDs for every interface in the clips (old ID to new, per clip), after the interface's
+     * highest where they are free, or null if too few are free.
+     */
+    private static List<Map<Integer, Integer>> renumber(List<Clip> clips, IfType top) {
         int needed = clips.stream().mapToInt(clip -> clip.tree().size()).sum();
-        List<Integer> free = Interfaces.freeIds(needed);
+        List<Integer> free = Interfaces.nextIdsFor(top, needed);
         if (free.size() < needed) {
             return null;
         }
@@ -453,17 +616,17 @@ public final class Layers {
 
     /**
      * Inserts a new component, made by {@code setup} from an interface of the given type (with the
-     * editor's defaults), into a container at a layer and position, with a new ID.
+     * editor's defaults), into a container at a layer and position, with a new ID: the one after
+     * the interface's highest if that is free, so its IDs stay in order.
      *
      * @return where it is, or null if there is no free ID
      */
     public static Selected insertNew(Document document, IfType container, int containerLayer, int index, int type,
                                      int x, int y, String name, java.util.function.Consumer<IfType> setup) {
-        List<Integer> free = Interfaces.freeIds(1);
-        if (free.isEmpty()) {
+        int id = Interfaces.nextIdFor(topOf(document));
+        if (id < 0) {
             return null;
         }
-        int id = free.get(0);
         int at = Math.clamp(index, 0, container.childID.length);
         History.record(name, List.of(id, container.id), () -> {
             synchronized (Interfaces.LOCK) {

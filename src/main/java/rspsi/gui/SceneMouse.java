@@ -38,7 +38,9 @@ import rspsi.scene.Tool;
  * <li>Shift- or Cmd/Ctrl-click adds or removes a component;</li>
  * <li>Alt-click cycles through everything under the mouse, topmost first;</li>
  * <li>dragging on empty space (or with the Select tool) draws a selection box;</li>
- * <li>a click on another interface kept shown beside the active one switches to it.</li>
+ * <li>a click on another interface kept shown beside the active one switches to it;</li>
+ * <li>a right-click selects what is under the mouse (unless it is selected already) and opens
+ * the component menu (see {@link ComponentMenu}), whose Add puts things at the mouse.</li>
  * </ul>
  *
  * <p>With the Move and Resize tools, dragging the selection (or something not selected, which
@@ -157,6 +159,12 @@ final class SceneMouse extends MouseAdapter {
         if ((session != null) || (mode != Mode.NONE)) {
             return; // another button during a drag
         }
+        if ((event.isPopupTrigger() || SwingUtilities.isRightMouseButton(event)) && !workspace.isSpaceDown()) {
+            if (editing()) {
+                showMenu(event);
+            }
+            return;
+        }
         boolean left = SwingUtilities.isLeftMouseButton(event);
         if (!workspace.isPreview() && (SwingUtilities.isMiddleMouseButton(event) || (left && workspace.isSpaceDown()))) {
             mode = Mode.PAN;
@@ -215,6 +223,55 @@ final class SceneMouse extends MouseAdapter {
         } else {
             pending = Mode.MOVE;
         }
+    }
+
+    /* The component menu */
+
+    /**
+     * A right-click: selects what is under the mouse, unless it is part of the selection, and opens
+     * the component menu, adding at the mouse in the innermost container under it.
+     */
+    private void showMenu(MouseEvent event) {
+        Point point = workspace.toGamePoint(event.getX(), event.getY());
+        if (point == null) {
+            return;
+        }
+        SceneLayout layout = layout();
+        if (!layout.root().visible().contains(point)) {
+            // On another interface kept shown beside this one: switch to it.
+            for (Document other : Editor.shownWith(Editor.active())) {
+                SceneLayout otherLayout = SceneLayout.of(other, iface -> !other.hidden.contains(iface.id));
+                if (otherLayout.root().visible().contains(point)) {
+                    Editor.activate(other);
+                    layout = layout();
+                    break;
+                }
+            }
+        }
+        Placed hit = layout.pick(point);
+        if (inSelection(layout, point) == null) {
+            select(layout, (hit == null) ? List.of() : List.of(hit.selected()));
+        }
+
+        Document document = Editor.active();
+        ComponentMenu.Place place = null;
+        if (layout.root().visible().contains(point)) {
+            Placed into = null;
+            for (Placed under : layout.hits(point)) {
+                if (under.isContainer()) {
+                    into = under;
+                    break;
+                }
+            }
+            IfType container = (into == null) ? document.root : into.selected().component();
+            Rectangle box = (into == null) ? layout.root().bounds() : into.bounds();
+            if (container.childID != null) {
+                place = new ComponentMenu.Place(document, container, (into == null) ? -1 : into.selected().layer(),
+                    container.childID.length, point.x - box.x, (point.y - box.y) + ((into == null) ? 0 : LibraryDrag.scroll(container)),
+                    false);
+            }
+        }
+        ComponentMenu.show(workspace, event.getComponent(), event.getX(), event.getY(), place);
     }
 
     /** The selected layer whose visible part is under a point, or null. */
